@@ -1,0 +1,66 @@
+import { Timestamp } from "firebase/firestore";
+
+export interface Product {
+  id: string;
+  name: string;
+  description?: string;
+  imageUrl?: string;
+  categoryId: string;
+  price: number;
+  isAvailable: boolean;
+  isActive: boolean;
+  sortOrder: number;
+  createdAt: Timestamp;
+  updatedAt: Timestamp;
+}
+
+export interface Category {
+  id: string;
+  name: string;
+  description?: string;
+  sortOrder: number;
+  isActive: boolean;
+}
+
+export interface Table {
+  id: string;
+  tableNumber: string;
+  tableName: string;
+  qrToken: string;
+  status: "available" | "occupied" | "waiting_payment";
+  isActive: boolean;
+  currentOrderId?: string;
+}
+
+export interface OrderItem {
+  productId: string;
+  productName: string;
+  quantity: number;
+  unitPrice: number;
+  totalPrice: number;
+  note?: string;
+  status: "pending" | "preparing" | "ready" | "served" | "cancelled";
+}
+
+export interface Order {
+  id: string;
+  orderCode: string;
+  tableId: string;
+  tableNumber: string;
+  status: "pending" | "confirmed" | "preparing" | "ready" | "completed" | "cancelled";
+  items: OrderItem[];
+  subtotal: number;
+  totalAmount: number;
+  paymentStatus: "unpaid" | "paid";
+  note?: string;
+  createdAt: Timestamp;
+  updatedAt: Timestamp;
+}
+
+export interface User {
+  id: string;
+  displayName: string;
+  email: string;
+  role: "owner" | "admin" | "kitchen" | "cashier";
+  isActive: boolean;
+}

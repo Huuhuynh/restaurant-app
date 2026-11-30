@@ -1,0 +1,63 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function userDoc() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+    }
+
+    function isActiveStaff(roles) {
+      return isSignedIn()
+        && userDoc().get('isActive', true) != false
+        && userDoc().role in roles;
+    }
+
+    function isOwnerOrAdmin() {
+      return isActiveStaff(['owner', 'admin']);
+    }
+
+    function isStaff() {
+      return isActiveStaff(['owner', 'admin', 'kitchen', 'cashier']);
+    }
+
+    match /products/{id} {
+      allow read: if true;
+      allow write: if isOwnerOrAdmin();
+    }
+
+    match /categories/{id} {
+      allow read: if true;
+      allow write: if isOwnerOrAdmin();
+    }
+
+    match /tables/{id} {
+      allow read: if true;
+      allow write: if isOwnerOrAdmin();
+    }
+
+    match /orders/{id} {
+      allow read: if isStaff();
+      allow create: if request.resource.data.status == 'pending'
+        && request.resource.data.paymentStatus == 'unpaid'
+        && request.resource.data.tableNumber is string
+        && request.resource.data.tableNumber.size() > 0
+        && request.resource.data.tableId is string
+        && request.resource.data.orderCode is string
+        && request.resource.data.items is list
+        && request.resource.data.items.size() > 0
+        && request.resource.data.items.size() <= 40
+        && request.resource.data.totalAmount is number
+        && request.resource.data.totalAmount >= 0
+        && request.resource.data.subtotal == request.resource.data.totalAmount;
+      allow update, delete: if isStaff();
+    }
+
+    match /users/{id} {
+      allow read: if isSignedIn() && (request.auth.uid == id || isStaff());
+      allow write: if isOwnerOrAdmin();
+    }
+  }
+}
