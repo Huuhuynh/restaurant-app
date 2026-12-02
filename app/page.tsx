@@ -218,6 +218,7 @@ export default function Home() {
                   <DishPhoto name={product.name} url={product.imageUrl} />
                   <div className="p-4">
                     <h3 className="truncate font-bold text-gray-900 group-hover:text-orange-600">{product.name}</h3>
+                    {product.nameJa && <p className="truncate text-xs font-medium text-amber-800/80">{product.nameJa}</p>}
                     {product.description && (
                       <p className="mt-1 line-clamp-2 text-xs leading-relaxed text-gray-500">{product.description}</p>
                     )}

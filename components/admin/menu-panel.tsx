@@ -26,6 +26,7 @@ import { inputClass, primaryButtonClass } from "@/components/ui";
 
 const emptyProduct: ProductForm = {
   name: "",
+  nameJa: "",
   description: "",
   imageUrl: "",
   categoryId: "",
@@ -109,7 +110,12 @@ export function MenuPanel() {
     const q = searchQuery.trim().toLowerCase();
     return products.filter((product) => {
       if (selectedCategoryFilter !== "all" && product.categoryId !== selectedCategoryFilter) return false;
-      if (q && !product.name.toLowerCase().includes(q) && !(product.description ?? "").toLowerCase().includes(q)) {
+      if (
+        q &&
+        !product.name.toLowerCase().includes(q) &&
+        !(product.nameJa ?? "").toLowerCase().includes(q) &&
+        !(product.description ?? "").toLowerCase().includes(q)
+      ) {
         return false;
       }
       return true;
@@ -266,9 +272,15 @@ export function MenuPanel() {
 
           <form className="mt-4 grid gap-3 sm:grid-cols-2" onSubmit={saveProduct}>
             <label className="text-sm text-gray-700">
-              Tên món
+              Tên món (Tiếng Việt)
               <input className={inputClass} placeholder="Ví dụ: Phở bò đặc biệt" {...form.register("name")} />
               <FieldError message={form.formState.errors.name?.message} />
+            </label>
+
+            <label className="text-sm text-gray-700">
+              Tên tiếng Nhật (tùy chọn)
+              <input className={inputClass} placeholder="Ví dụ: 特製牛肉フォー" {...form.register("nameJa")} />
+              <FieldError message={form.formState.errors.nameJa?.message} />
             </label>
 
             <label className="text-sm text-gray-700">
@@ -527,6 +539,7 @@ export function MenuPanel() {
                       </span>
                     )}
                   </div>
+                  {product.nameJa && <p className="truncate text-xs font-medium text-amber-800/80">{product.nameJa}</p>}
                   {product.description && (
                     <p className="mt-0.5 truncate text-xs text-gray-500">{product.description}</p>
                   )}
@@ -563,6 +576,7 @@ export function MenuPanel() {
                     setSuccess(null);
                     form.reset({
                       name: product.name,
+                      nameJa: product.nameJa ?? "",
                       description: product.description ?? "",
                       imageUrl: product.imageUrl ?? "",
                       categoryId: product.categoryId,

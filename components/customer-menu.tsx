@@ -227,9 +227,10 @@ export function CustomerMenu() {
                     <div className="flex items-center gap-4 rounded-xl bg-white p-4 shadow-sm" key={product.id}>
                       <ProductThumb name={product.name} url={product.imageUrl} />
                       <div className="min-w-0 flex-1">
-                        <h3 className="font-medium">{product.name}</h3>
-                        {product.description && <p className="text-sm text-gray-500">{product.description}</p>}
-                        <p className="font-semibold text-orange-600">{formatMoney(product.price, product.currency)}</p>
+                        <h3 className="font-medium text-gray-900">{product.name}</h3>
+                        {product.nameJa && <p className="text-xs font-medium text-amber-800/80">{product.nameJa}</p>}
+                        {product.description && <p className="mt-0.5 text-sm text-gray-500">{product.description}</p>}
+                        <p className="mt-1 font-semibold text-orange-600">{formatMoney(product.price, product.currency)}</p>
                       </div>
                       {!product.isAvailable ? (
                         <span className="text-sm text-gray-400">Hết món</span>
@@ -262,7 +263,12 @@ export function CustomerMenu() {
             {cart.map((line) => (
               <div className="flex items-center gap-3 text-sm" key={line.product.id}>
                 <div className="flex-1">
-                  <div className="font-medium">{line.product.name}</div>
+                  <div className="font-medium">
+                    {line.product.name}
+                    {line.product.nameJa && (
+                      <span className="ml-1.5 text-xs font-normal text-amber-800/80">{line.product.nameJa}</span>
+                    )}
+                  </div>
                   <input
                     className="mt-1 w-full rounded-lg border border-gray-200 px-2 py-1 text-xs outline-none focus:border-orange-400"
                     placeholder="Ghi chú món, ví dụ ít cay"

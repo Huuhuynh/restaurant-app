@@ -15,6 +15,7 @@ export const currencySchema = z.enum(["VND", "USD", "JPY"]);
 
 export const productSchema = z.object({
   name: z.string().trim().min(1, "Nhập tên món"),
+  nameJa: z.string().trim(),
   description: z.string().trim(),
   imageUrl: z
     .string()

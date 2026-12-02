@@ -5,6 +5,7 @@ export type Currency = "VND" | "USD" | "JPY";
 export interface Product {
   id: string;
   name: string;
+  nameJa?: string;
   description?: string;
   imageUrl?: string;
   categoryId: string;
