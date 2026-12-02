@@ -97,11 +97,11 @@ export default function Home() {
               </>
             ) : (
               <Link
-                className="inline-flex items-center gap-1.5 rounded-xl border border-amber-900/15 bg-white px-3 py-1.5 text-xs font-medium text-gray-700 shadow-sm transition hover:bg-amber-50 sm:text-sm"
+                className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-[#9E1B16] to-red-700 px-3.5 py-1.5 text-xs font-semibold text-white shadow-sm transition hover:from-[#861612] hover:to-red-800 sm:text-sm"
                 href="/login"
               >
-                <LogIn className="h-4 w-4 text-orange-600" />
-                <span>Nhân viên</span>
+                <LogIn className="h-4 w-4" />
+                <span>Đăng nhập</span>
               </Link>
             )}
           </div>
@@ -299,8 +299,8 @@ export default function Home() {
         <div className="mx-auto flex max-w-6xl flex-col items-center justify-between gap-2 px-4 sm:flex-row">
           <span>© Him Lam Restaurants - ベトナム料理</span>
           {!profile && (
-            <Link className="font-medium text-gray-500 underline-offset-2 hover:text-orange-600 hover:underline" href="/login">
-              Dành cho nhân viên · Đăng nhập
+            <Link className="font-medium text-gray-500 underline-offset-2 hover:text-[#9E1B16] hover:underline" href="/login">
+              Đăng nhập
             </Link>
           )}
         </div>
