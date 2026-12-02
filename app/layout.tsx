@@ -14,8 +14,8 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Quán Ăn",
-  description: "Đặt món, bếp và quản lý quán",
+  title: "Him Lam Restaurants - ベトナム料理",
+  description: "Him Lam Restaurants - ベトナム料理 · Đặt món, bếp và quản lý",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
@@ -24,7 +24,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       lang="vi"
       className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
     >
-      <body className="min-h-full flex flex-col">
+      <body className="min-h-full flex flex-col" suppressHydrationWarning>
         <SessionProvider>{children}</SessionProvider>
       </body>
     </html>

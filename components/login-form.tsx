@@ -35,7 +35,15 @@ export function LoginForm() {
       }
       if (!active) return;
       const next = safeNext(searchParams.get("next"));
-      router.replace(next ?? (role === "kitchen" ? "/kitchen" : "/admin"));
+      if (role === "kitchen") {
+        router.replace(next && !next.startsWith("/admin") ? next : "/kitchen");
+        return;
+      }
+      if (role === "cashier") {
+        router.replace(next && !next.startsWith("/kitchen") ? next : "/admin");
+        return;
+      }
+      router.replace(next ?? "/admin");
     });
     return () => {
       active = false;
@@ -67,7 +75,8 @@ export function LoginForm() {
         {!firebaseReady && (
           <p className="mb-4 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800">{firebaseMessage({ code: "auth/invalid-api-key" })}</p>
         )}
-        <h1 className="text-2xl font-bold text-orange-600">Đăng nhập nhân viên</h1>
+        <p className="text-xs font-semibold uppercase tracking-wide text-orange-500">Him Lam Restaurants - ベトナム料理</p>
+        <h1 className="mt-1 text-2xl font-bold text-orange-600">Đăng nhập nhân viên</h1>
         <p className="mt-1 text-sm text-gray-500">Dùng tài khoản Email/Password đã tạo trong Firebase Authentication.</p>
 
         <label className="mt-6 block text-sm font-medium">

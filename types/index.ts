@@ -1,5 +1,7 @@
 import { Timestamp } from "firebase/firestore";
 
+export type Currency = "VND" | "USD" | "JPY";
+
 export interface Product {
   id: string;
   name: string;
@@ -7,6 +9,7 @@ export interface Product {
   imageUrl?: string;
   categoryId: string;
   price: number;
+  currency?: Currency;
   isAvailable: boolean;
   isActive: boolean;
   sortOrder: number;
@@ -38,6 +41,7 @@ export interface OrderItem {
   quantity: number;
   unitPrice: number;
   totalPrice: number;
+  currency?: Currency;
   note?: string;
   status: "pending" | "preparing" | "ready" | "served" | "cancelled";
 }
@@ -51,6 +55,7 @@ export interface Order {
   items: OrderItem[];
   subtotal: number;
   totalAmount: number;
+  currency?: Currency;
   paymentStatus: "unpaid" | "paid";
   note?: string;
   createdAt: Timestamp;

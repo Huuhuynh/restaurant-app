@@ -48,7 +48,11 @@ export function RequireAuth({
     );
   }
   if (!allow.includes(profile.role)) {
-    return <p className="p-8 text-center text-gray-500">Đang chuyển trang...</p>;
+    return (
+      <p className="p-8 text-center text-gray-500">
+        Bạn không có quyền truy cập trang này. Đang chuyển về {profile.role === "kitchen" ? "trang Bếp" : "trang Admin"}...
+      </p>
+    );
   }
 
   return children;

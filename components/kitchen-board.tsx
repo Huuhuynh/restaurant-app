@@ -1,20 +1,28 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { collection, onSnapshot, query, where } from "firebase/firestore";
+import { useEffect, useMemo, useState } from "react";
+import { collection, onSnapshot } from "firebase/firestore";
+import { Bell, CheckCircle2, ChefHat, Clock, Flame, UtensilsCrossed, XCircle } from "lucide-react";
 import { StaffHeader } from "@/components/staff-header";
 import { db, ensureFirebase, firebaseReady } from "@/lib/firebase";
 import { firebaseMessage } from "@/lib/firebase-error";
-import { createdSeconds, formatAge } from "@/lib/format";
+import { createdSeconds, formatAge, timestampKey, todayKey } from "@/lib/format";
 import { advanceLabel, itemStatusLabel, orderStatusLabel } from "@/lib/labels";
 import { advanceOrder, deriveOrderStatus, saveOrderState } from "@/lib/orders";
 import type { Order, OrderItem } from "@/types";
 
-const openStatuses = ["pending", "confirmed", "preparing", "ready"] as const;
+type KitchenFilter = "open" | "pending" | "confirmed" | "preparing" | "ready" | "done_tables";
+type DoneScope = "today" | "all";
+
+const openStatusSet = new Set<Order["status"]>(["pending", "confirmed", "preparing", "ready"]);
 
 export function KitchenBoard() {
   const [orders, setOrders] = useState<Order[]>([]);
-  const [error, setError] = useState<string | null>(firebaseReady ? null : firebaseMessage({ code: "auth/invalid-api-key" }));
+  const [filter, setFilter] = useState<KitchenFilter>("open");
+  const [doneScope, setDoneScope] = useState<DoneScope>("today");
+  const [error, setError] = useState<string | null>(
+    firebaseReady ? null : firebaseMessage({ code: "auth/invalid-api-key" }),
+  );
   const [now, setNow] = useState(() => Date.now());
   const [busyId, setBusyId] = useState<string | null>(null);
 
@@ -25,18 +33,113 @@ export function KitchenBoard() {
 
   useEffect(() => {
     if (!firebaseReady) return;
-    const ordersQuery = query(collection(db, "orders"), where("status", "in", [...openStatuses]));
     const unsub = onSnapshot(
-      ordersQuery,
+      collection(db, "orders"),
       (snap) => {
         const data = snap.docs.map((docSnap) => ({ id: docSnap.id, ...docSnap.data() }) as Order);
-        setOrders(data.sort((a, b) => createdSeconds(a.createdAt) - createdSeconds(b.createdAt)));
+        setOrders(data);
         setError(null);
       },
       (snapshotError) => setError(firebaseMessage(snapshotError)),
     );
     return () => unsub();
   }, []);
+
+  const refDayKey = useMemo(() => {
+    const localToday = todayKey();
+    if (orders.some((order) => timestampKey(order.createdAt ?? order.updatedAt) === localToday)) return localToday;
+    const latest = [...orders].sort(
+      (a, b) => createdSeconds(b.createdAt ?? b.updatedAt) - createdSeconds(a.createdAt ?? a.updatedAt),
+    )[0];
+    return latest ? timestampKey(latest.createdAt ?? latest.updatedAt) : localToday;
+  }, [orders]);
+
+  const openOrders = useMemo(
+    () =>
+      orders
+        .filter((order) => openStatusSet.has(order.status))
+        .sort((a, b) => createdSeconds(a.createdAt) - createdSeconds(b.createdAt)),
+    [orders],
+  );
+
+  const counts = useMemo(() => {
+    let pending = 0;
+    let confirmed = 0;
+    let preparing = 0;
+    let ready = 0;
+    for (const order of openOrders) {
+      if (order.status === "pending") pending += 1;
+      else if (order.status === "confirmed") confirmed += 1;
+      else if (order.status === "preparing") preparing += 1;
+      else if (order.status === "ready") ready += 1;
+    }
+    return { open: openOrders.length, pending, confirmed, preparing, ready };
+  }, [openOrders]);
+
+  const visibleOpenOrders = useMemo(() => {
+    if (filter === "open") return openOrders;
+    if (filter === "done_tables") return [];
+    return openOrders.filter((order) => order.status === filter);
+  }, [filter, openOrders]);
+
+  const completedStats = useMemo(() => {
+    const completedOrders = orders
+      .filter((order) => {
+        if (order.status !== "completed") return false;
+        if (doneScope === "all") return true;
+        return timestampKey(order.updatedAt ?? order.createdAt) === refDayKey;
+      })
+      .sort((a, b) => createdSeconds(b.updatedAt ?? b.createdAt) - createdSeconds(a.updatedAt ?? a.createdAt));
+
+    const byTable = new Map<
+      string,
+      {
+        tableNumber: string;
+        orderCount: number;
+        totalDishes: number;
+        dishes: Map<string, number>;
+        lastDoneAt: Order["updatedAt"] | Order["createdAt"];
+        orderCodes: string[];
+      }
+    >();
+
+    let totalDishes = 0;
+
+    for (const order of completedOrders) {
+      const tableKey = order.tableNumber || "Không rõ";
+      const current = byTable.get(tableKey) ?? {
+        tableNumber: tableKey,
+        orderCount: 0,
+        totalDishes: 0,
+        dishes: new Map<string, number>(),
+        lastDoneAt: order.updatedAt ?? order.createdAt,
+        orderCodes: [],
+      };
+      current.orderCount += 1;
+      current.orderCodes.push(order.orderCode);
+      for (const item of order.items) {
+        if (item.status === "cancelled") continue;
+        current.totalDishes += item.quantity;
+        totalDishes += item.quantity;
+        current.dishes.set(item.productName, (current.dishes.get(item.productName) ?? 0) + item.quantity);
+      }
+      byTable.set(tableKey, current);
+    }
+
+    const tables = [...byTable.values()]
+      .map((entry) => ({
+        ...entry,
+        dishList: [...entry.dishes.entries()].sort((a, b) => b[1] - a[1]),
+      }))
+      .sort((a, b) => a.tableNumber.localeCompare(b.tableNumber, "vi", { numeric: true }));
+
+    return {
+      orderCount: completedOrders.length,
+      tableCount: tables.length,
+      totalDishes,
+      tables,
+    };
+  }, [doneScope, orders, refDayKey]);
 
   const run = async (order: Order, items: OrderItem[], status = deriveOrderStatus(items, order.status)) => {
     setBusyId(order.id);
@@ -52,78 +155,326 @@ export function KitchenBoard() {
   };
 
   return (
-    <div className="min-h-screen bg-gray-900 text-white">
-      <StaffHeader subtitle={`${orders.length} đơn đang xử lý`} title="Bếp" tone="dark" />
-      <main className="mx-auto grid max-w-5xl gap-4 p-4 md:grid-cols-2">
-        {error && <p className="rounded-xl bg-red-500/20 px-4 py-3 text-sm text-red-200 md:col-span-2">{error}</p>}
-        {orders.map((order) => {
-          const next = advanceOrder(order);
-          return (
-            <article className="rounded-xl bg-gray-800 p-4" key={order.id}>
-              <div className="mb-3 flex items-start justify-between gap-3">
-                <div>
-                  <h2 className="text-lg font-bold">Bàn {order.tableNumber}</h2>
-                  <p className="text-xs text-gray-400">
-                    {order.orderCode} · {formatAge(order.createdAt, now)}
-                  </p>
-                </div>
-                <span className={statusClass(order.status)}>{orderStatusLabel[order.status]}</span>
-              </div>
-              {order.note && <p className="mb-3 text-sm text-amber-200">Ghi chú: {order.note}</p>}
-              <div className="space-y-2">
-                {order.items.map((item, index) => (
-                  <button
-                    className="flex w-full items-center justify-between gap-3 rounded-lg bg-gray-900 px-3 py-2 text-left text-sm disabled:opacity-60"
-                    disabled={busyId === order.id || item.status === "cancelled"}
-                    key={`${item.productId}-${index}`}
-                    type="button"
-                    onClick={() => {
-                      const items = order.items.map((current, itemIndex) =>
-                        itemIndex === index ? { ...current, status: nextItemStatus(current.status) } : current,
-                      );
-                      void run(order, items);
-                    }}
+    <div className="min-h-screen bg-gray-950 text-white">
+      <StaffHeader
+        subtitle={`Bếp · ${counts.open} đơn đang xử lý · ${completedStats.orderCount} đơn đã xong (${completedStats.tableCount} bàn)`}
+        title="Him Lam Restaurants - ベトナム料理"
+        tone="dark"
+      />
+
+      <main className="mx-auto max-w-6xl space-y-5 p-4">
+        {error && <p className="rounded-xl bg-red-500/20 px-4 py-3 text-sm text-red-200">{error}</p>}
+
+        {/* Quick Status Filter & Summary Pills */}
+        <div className="flex flex-wrap items-center gap-2">
+          <FilterPill
+            active={filter === "open"}
+            colorClass="bg-white text-gray-900"
+            count={counts.open}
+            icon={<ChefHat className="h-4 w-4" />}
+            label="Đang xử lý"
+            onClick={() => setFilter("open")}
+          />
+          <FilterPill
+            active={filter === "pending"}
+            colorClass="bg-yellow-400 text-black"
+            count={counts.pending}
+            icon={<Bell className="h-4 w-4" />}
+            label="Chờ nhận"
+            pulse={counts.pending > 0}
+            onClick={() => setFilter("pending")}
+          />
+          <FilterPill
+            active={filter === "confirmed"}
+            colorClass="bg-sky-400 text-black"
+            count={counts.confirmed}
+            icon={<UtensilsCrossed className="h-4 w-4" />}
+            label="Đã nhận"
+            onClick={() => setFilter("confirmed")}
+          />
+          <FilterPill
+            active={filter === "preparing"}
+            colorClass="bg-orange-400 text-black"
+            count={counts.preparing}
+            icon={<Flame className="h-4 w-4" />}
+            label="Đang làm"
+            onClick={() => setFilter("preparing")}
+          />
+          <FilterPill
+            active={filter === "ready"}
+            colorClass="bg-emerald-400 text-black"
+            count={counts.ready}
+            icon={<CheckCircle2 className="h-4 w-4" />}
+            label="Sẵn sàng"
+            onClick={() => setFilter("ready")}
+          />
+          <FilterPill
+            active={filter === "done_tables"}
+            colorClass="bg-violet-400 text-black"
+            count={completedStats.tableCount}
+            icon={<CheckCircle2 className="h-4 w-4" />}
+            label="Đã làm theo bàn"
+            onClick={() => setFilter("done_tables")}
+          />
+        </div>
+
+        {/* Active Orders Grid */}
+        {filter !== "done_tables" && (
+          <section>
+            <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+              {visibleOpenOrders.map((order) => {
+                const next = advanceOrder(order);
+                const theme = orderTheme(order.status);
+                const activeItems = order.items.filter((item) => item.status !== "cancelled");
+                const doneItems = activeItems.filter((item) => item.status === "ready" || item.status === "served").length;
+                const progressPct = activeItems.length > 0 ? Math.round((doneItems / activeItems.length) * 100) : 0;
+                const ageMins = ageMinutes(order.createdAt, now);
+                const isUrgent = ageMins >= 15 && order.status !== "ready";
+
+                return (
+                  <article
+                    className={`flex flex-col overflow-hidden rounded-2xl border-2 bg-gray-900 shadow-lg ${theme.cardBorder}`}
+                    key={order.id}
                   >
-                    <span>
-                      {item.quantity}× {item.productName}
-                      {item.note ? <span className="mt-0.5 block text-xs text-gray-400">{item.note}</span> : null}
-                    </span>
-                    <span className="text-gray-400">{itemStatusLabel[item.status]}</span>
-                  </button>
-                ))}
+                    {/* Colored Card Header */}
+                    <div className={`flex items-start justify-between gap-3 px-4 py-3 ${theme.headerBg}`}>
+                      <div>
+                        <div className="flex items-center gap-2">
+                          <h2 className="text-lg font-bold text-white">Bàn {order.tableNumber}</h2>
+                          <span className="rounded-md bg-black/30 px-1.5 py-0.5 text-[11px] text-gray-300">
+                            {order.orderCode}
+                          </span>
+                        </div>
+                        <div className="mt-1 flex items-center gap-2 text-xs">
+                          <span
+                            className={`inline-flex items-center gap-1 ${
+                              isUrgent ? "font-semibold text-red-400" : "text-gray-300"
+                            }`}
+                          >
+                            <Clock className="h-3.5 w-3.5" />
+                            {formatAge(order.createdAt, now) || "Vừa xong"}
+                          </span>
+                          <span className="text-gray-500">·</span>
+                          <span className="text-gray-300">
+                            {doneItems}/{activeItems.length} món xong
+                          </span>
+                        </div>
+                      </div>
+                      <span className={`shrink-0 rounded-lg px-2.5 py-1 text-xs font-bold ${theme.badge}`}>
+                        {orderStatusLabel[order.status]}
+                      </span>
+                    </div>
+
+                    {/* Progress bar */}
+                    <div className="h-1 w-full bg-gray-800">
+                      <div className={`h-full transition-all ${theme.bar}`} style={{ width: `${progressPct}%` }} />
+                    </div>
+
+                    <div className="flex flex-1 flex-col p-4">
+                      {order.note && (
+                        <p className="mb-3 rounded-lg border border-amber-400/30 bg-amber-400/10 px-3 py-2 text-xs text-amber-200">
+                          Ghi chú: {order.note}
+                        </p>
+                      )}
+
+                      {/* Dish items - tap to advance */}
+                      <div className="flex-1 space-y-2">
+                        {order.items.map((item, index) => {
+                          const itemStyle = itemTheme(item.status);
+                          const isDisabled = busyId === order.id || item.status === "cancelled" || item.status === "served";
+                          return (
+                            <button
+                              className={`flex w-full items-center justify-between gap-3 rounded-xl border px-3 py-2.5 text-left text-sm transition hover:brightness-110 disabled:cursor-default disabled:opacity-70 ${itemStyle.row}`}
+                              disabled={isDisabled}
+                              key={`${item.productId}-${index}`}
+                              title="Bấm để chuyển trạng thái món"
+                              type="button"
+                              onClick={() => {
+                                const items = order.items.map((current, itemIndex) =>
+                                  itemIndex === index ? { ...current, status: nextItemStatus(current.status) } : current,
+                                );
+                                void run(order, items);
+                              }}
+                            >
+                              <span className="min-w-0 flex-1">
+                                <span className={`font-medium ${itemStyle.text}`}>
+                                  <span className="mr-1.5 inline-block rounded bg-white/10 px-1.5 py-0.5 text-xs font-bold">
+                                    {item.quantity}×
+                                  </span>
+                                  {item.productName}
+                                </span>
+                                {item.note ? (
+                                  <span className="mt-1 block text-xs text-amber-300/90">Ghi chú: {item.note}</span>
+                                ) : null}
+                              </span>
+                              <span className={`shrink-0 rounded-md px-2 py-0.5 text-xs font-semibold ${itemStyle.badge}`}>
+                                {itemStatusLabel[item.status]}
+                              </span>
+                            </button>
+                          );
+                        })}
+                      </div>
+
+                      {/* Action Buttons */}
+                      <div className="mt-4 flex gap-2">
+                        {next && (
+                          <button
+                            className={`flex-1 rounded-xl py-2.5 text-sm font-bold transition hover:brightness-110 disabled:opacity-60 ${theme.actionBtn}`}
+                            disabled={busyId === order.id}
+                            type="button"
+                            onClick={() => void run(order, next.items, next.status)}
+                          >
+                            {advanceLabel[order.status]}
+                          </button>
+                        )}
+                        <button
+                          aria-label="Hủy đơn"
+                          className="inline-flex items-center justify-center rounded-xl border border-red-500/30 bg-red-500/10 px-3 py-2.5 text-sm text-red-300 transition hover:bg-red-500/20 disabled:opacity-60"
+                          disabled={busyId === order.id}
+                          title="Hủy đơn"
+                          type="button"
+                          onClick={() => {
+                            if (!window.confirm(`Hủy đơn ${order.orderCode} của Bàn ${order.tableNumber}?`)) return;
+                            void run(
+                              order,
+                              order.items.map((item) => ({ ...item, status: "cancelled" })),
+                              "cancelled",
+                            );
+                          }}
+                        >
+                          <XCircle className="h-4 w-4" />
+                        </button>
+                      </div>
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
+
+            {visibleOpenOrders.length === 0 && !error && (
+              <div className="rounded-2xl border border-dashed border-gray-800 py-16 text-center text-gray-500">
+                Không có đơn nào ở trạng thái này.
               </div>
-              <div className="mt-4 flex gap-2">
-                {next && (
-                  <button
-                    className="flex-1 rounded-lg bg-emerald-500 py-2 text-sm font-medium text-black disabled:opacity-60"
-                    disabled={busyId === order.id}
-                    type="button"
-                    onClick={() => void run(order, next.items, next.status)}
-                  >
-                    {advanceLabel[order.status]}
-                  </button>
-                )}
+            )}
+          </section>
+        )}
+
+        {/* Completed Statistics by Table */}
+        {(filter === "done_tables" || filter === "open") && (
+          <section className="rounded-2xl border border-gray-800 bg-gray-900 p-4">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-gray-800 pb-3">
+              <div>
+                <h2 className="flex items-center gap-2 text-base font-bold text-white">
+                  <CheckCircle2 className="h-5 w-5 text-violet-400" />
+                  Thống kê theo bàn đã làm xong
+                </h2>
+                <p className="mt-0.5 text-xs text-gray-400">
+                  {completedStats.tableCount} bàn · {completedStats.orderCount} đơn hoàn tất · {completedStats.totalDishes} món đã làm
+                </p>
+              </div>
+              <div className="flex gap-2 text-xs">
                 <button
-                  className="rounded-lg bg-gray-700 px-3 py-2 text-sm disabled:opacity-60"
-                  disabled={busyId === order.id}
-                  type="button"
-                  onClick={() =>
-                    void run(
-                      order,
-                      order.items.map((item) => ({ ...item, status: "cancelled" })),
-                      "cancelled",
-                    )
+                  className={
+                    doneScope === "today"
+                      ? "rounded-lg bg-violet-500 px-3 py-1.5 font-semibold text-white"
+                      : "rounded-lg bg-gray-800 px-3 py-1.5 text-gray-300 hover:bg-gray-700"
                   }
+                  type="button"
+                  onClick={() => setDoneScope("today")}
                 >
-                  Hủy
+                  Hôm nay
+                </button>
+                <button
+                  className={
+                    doneScope === "all"
+                      ? "rounded-lg bg-violet-500 px-3 py-1.5 font-semibold text-white"
+                      : "rounded-lg bg-gray-800 px-3 py-1.5 text-gray-300 hover:bg-gray-700"
+                  }
+                  type="button"
+                  onClick={() => setDoneScope("all")}
+                >
+                  Tất cả
                 </button>
               </div>
-            </article>
-          );
-        })}
-        {orders.length === 0 && !error && <p className="py-20 text-center text-gray-500 md:col-span-2">Không có đơn nào</p>}
+            </div>
+
+            {completedStats.tables.length > 0 ? (
+              <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                {completedStats.tables.map((entry) => (
+                  <div
+                    className="rounded-xl border border-violet-500/20 bg-gray-950/70 p-3.5"
+                    key={entry.tableNumber}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <h3 className="font-bold text-white">Bàn {entry.tableNumber}</h3>
+                      <span className="rounded-full bg-emerald-500/20 px-2.5 py-0.5 text-xs font-semibold text-emerald-300">
+                        {entry.orderCount} đơn · {entry.totalDishes} món
+                      </span>
+                    </div>
+                    <p className="mt-1 text-[11px] text-gray-400">
+                      Xong gần nhất: {formatAge(entry.lastDoneAt, now) || "Vừa xong"}
+                    </p>
+                    <div className="mt-2.5 flex flex-wrap gap-1.5">
+                      {entry.dishList.map(([dishName, qty]) => (
+                        <span
+                          className="rounded-md bg-gray-800 px-2 py-1 text-xs text-gray-200"
+                          key={dishName}
+                        >
+                          <strong className="text-violet-300">{qty}×</strong> {dishName}
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <p className="py-8 text-center text-sm text-gray-500">Chưa có bàn nào hoàn tất trong khoảng thời gian này.</p>
+            )}
+          </section>
+        )}
       </main>
     </div>
+  );
+}
+
+function FilterPill({
+  label,
+  count,
+  active,
+  colorClass,
+  icon,
+  pulse,
+  onClick,
+}: {
+  label: string;
+  count: number;
+  active: boolean;
+  colorClass: string;
+  icon: React.ReactNode;
+  pulse?: boolean;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      className={`inline-flex items-center gap-2 rounded-xl px-3.5 py-2 text-sm font-semibold transition ${
+        active ? colorClass : "bg-gray-900 text-gray-300 ring-1 ring-gray-800 hover:bg-gray-800"
+      }`}
+      type="button"
+      onClick={onClick}
+    >
+      {icon}
+      <span>{label}</span>
+      <span
+        className={`relative inline-flex min-w-5 items-center justify-center rounded-full px-1.5 py-0.5 text-xs font-bold ${
+          active ? "bg-black/15" : "bg-gray-800 text-gray-200"
+        }`}
+      >
+        {pulse && !active && (
+          <span className="absolute -top-0.5 -right-0.5 h-2 w-2 animate-ping rounded-full bg-yellow-400" />
+        )}
+        {count}
+      </span>
+    </button>
   );
 }
 
@@ -134,9 +485,83 @@ function nextItemStatus(status: OrderItem["status"]): OrderItem["status"] {
   return status;
 }
 
-function statusClass(status: Order["status"]) {
-  if (status === "pending") return "rounded bg-yellow-400 px-2 py-1 text-xs font-medium text-black";
-  if (status === "confirmed") return "rounded bg-sky-400 px-2 py-1 text-xs font-medium text-black";
-  if (status === "preparing") return "rounded bg-orange-400 px-2 py-1 text-xs font-medium text-black";
-  return "rounded bg-emerald-400 px-2 py-1 text-xs font-medium text-black";
+function ageMinutes(value: { toDate?: () => Date; seconds?: number } | null | undefined, now: number) {
+  let ms: number | null = null;
+  if (value && typeof value.toDate === "function") ms = value.toDate().getTime();
+  else if (value && typeof value.seconds === "number") ms = value.seconds * 1000;
+  if (ms == null) return 0;
+  return Math.max(0, Math.floor((now - ms) / 60000));
+}
+
+function orderTheme(status: Order["status"]) {
+  if (status === "pending") {
+    return {
+      cardBorder: "border-yellow-400/70",
+      headerBg: "bg-yellow-400/15",
+      badge: "bg-yellow-400 text-black",
+      bar: "bg-yellow-400",
+      actionBtn: "bg-sky-400 text-black",
+    };
+  }
+  if (status === "confirmed") {
+    return {
+      cardBorder: "border-sky-400/70",
+      headerBg: "bg-sky-400/15",
+      badge: "bg-sky-400 text-black",
+      bar: "bg-sky-400",
+      actionBtn: "bg-orange-400 text-black",
+    };
+  }
+  if (status === "preparing") {
+    return {
+      cardBorder: "border-orange-400/70",
+      headerBg: "bg-orange-400/15",
+      badge: "bg-orange-400 text-black",
+      bar: "bg-orange-400",
+      actionBtn: "bg-emerald-400 text-black",
+    };
+  }
+  return {
+    cardBorder: "border-emerald-400/70",
+    headerBg: "bg-emerald-400/15",
+    badge: "bg-emerald-400 text-black",
+    bar: "bg-emerald-400",
+    actionBtn: "bg-emerald-500 text-black",
+  };
+}
+
+function itemTheme(status: OrderItem["status"]) {
+  if (status === "pending") {
+    return {
+      row: "border-yellow-400/30 bg-yellow-400/5",
+      text: "text-white",
+      badge: "bg-yellow-400/20 text-yellow-300",
+    };
+  }
+  if (status === "preparing") {
+    return {
+      row: "border-orange-400/40 bg-orange-400/10",
+      text: "text-white",
+      badge: "bg-orange-400/25 text-orange-300",
+    };
+  }
+  if (status === "ready") {
+    return {
+      row: "border-emerald-400/40 bg-emerald-400/10",
+      text: "text-emerald-100",
+      badge: "bg-emerald-400/25 text-emerald-300",
+    };
+  }
+  if (status === "served") {
+    return {
+      row: "border-emerald-800/40 bg-emerald-950/40",
+      text: "text-gray-400 line-through",
+      badge: "bg-emerald-900/60 text-emerald-400",
+    };
+  }
+  return {
+    row: "border-red-900/40 bg-red-950/30",
+    text: "text-gray-500 line-through",
+    badge: "bg-red-950/80 text-red-400",
+  };
 }

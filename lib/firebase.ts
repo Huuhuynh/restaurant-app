@@ -1,6 +1,6 @@
 import { initializeApp, getApps } from "firebase/app";
 import { getFirestore } from "firebase/firestore";
-import { getAuth } from "firebase/auth";
+import { createUserWithEmailAndPassword, getAuth, signOut } from "firebase/auth";
 
 const firebaseConfig = {
   apiKey: process.env.NEXT_PUBLIC_FIREBASE_API_KEY || "YOUR_API_KEY",
@@ -26,4 +26,16 @@ const app = getApps().length === 0 ? initializeApp(firebaseConfig) : getApps()[0
 
 export const db = getFirestore(app);
 export const auth = getAuth(app);
+
+export async function createStaffAuthUser(email: string, password: string) {
+  ensureFirebase();
+  const secondaryApp =
+    getApps().find((item) => item.name === "staff-creator") ?? initializeApp(firebaseConfig, "staff-creator");
+  const secondaryAuth = getAuth(secondaryApp);
+  const credential = await createUserWithEmailAndPassword(secondaryAuth, email, password);
+  const uid = credential.user.uid;
+  await signOut(secondaryAuth);
+  return uid;
+}
+
 export default app;

@@ -2,12 +2,12 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
-import { addDoc, collection, getDocs, query, serverTimestamp, where } from "firebase/firestore";
+import { addDoc, collection, doc, getDocs, query, serverTimestamp, updateDoc, where } from "firebase/firestore";
 import { db, ensureFirebase, firebaseReady } from "@/lib/firebase";
 import { firebaseMessage } from "@/lib/firebase-error";
-import { bySortName, formatMoney } from "@/lib/format";
+import { bySortName, formatCurrencyTotals, formatMoney, normalizeTableKey } from "@/lib/format";
 import { createOrderCode } from "@/lib/orders";
-import type { Category, OrderItem, Product, Table } from "@/types";
+import type { Category, Currency, OrderItem, Product, Table } from "@/types";
 
 type CartLine = { product: Product; quantity: number; note: string };
 
@@ -16,6 +16,7 @@ export function CustomerMenu() {
   const token = searchParams.get("t")?.trim() ?? "";
   const [products, setProducts] = useState<Product[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
+  const [tables, setTables] = useState<Table[]>([]);
   const [table, setTable] = useState<Table | null>(null);
   const [manualTable, setManualTable] = useState("");
   const [cart, setCart] = useState<CartLine[]>([]);
@@ -38,18 +39,24 @@ export function CustomerMenu() {
         return;
       }
       try {
-        const [catSnap, prodSnap] = await Promise.all([
+        const [catSnap, prodSnap, tablesSnap] = await Promise.all([
           getDocs(collection(db, "categories")),
           getDocs(query(collection(db, "products"), where("isActive", "==", true))),
+          getDocs(collection(db, "tables")),
         ]);
         if (!active) return;
         setCategories(catSnap.docs.map((docSnap) => ({ id: docSnap.id, ...docSnap.data() }) as Category).sort(bySortName));
         setProducts(prodSnap.docs.map((docSnap) => ({ id: docSnap.id, ...docSnap.data() }) as Product).sort(bySortName));
+        const activeTables = tablesSnap.docs
+          .map((docSnap) => ({ id: docSnap.id, ...docSnap.data() }) as Table)
+          .filter((item) => item.isActive)
+          .sort((a, b) => a.tableNumber.localeCompare(b.tableNumber, "vi", { numeric: true }));
+        setTables(activeTables);
 
         if (token) {
-          const tableSnap = await getDocs(query(collection(db, "tables"), where("qrToken", "==", token)));
-          const found = tableSnap.docs.map((docSnap) => ({ id: docSnap.id, ...docSnap.data() }) as Table)[0];
-          if (!active) return;
+          const found = tablesSnap.docs
+            .map((docSnap) => ({ id: docSnap.id, ...docSnap.data() }) as Table)
+            .find((item) => item.qrToken === token);
           if (!found || !found.isActive) setTableError("Mã bàn không hợp lệ hoặc bàn đang khóa.");
           else setTable(found);
         }
@@ -73,6 +80,9 @@ export function CustomerMenu() {
   const tableNumber = table?.tableNumber ?? manualTable.trim();
   const count = cart.reduce((sum, line) => sum + line.quantity, 0);
   const total = cart.reduce((sum, line) => sum + line.product.price * line.quantity, 0);
+  const totalLabel = formatCurrencyTotals(
+    cart.map((line) => ({ amount: line.product.price * line.quantity, currency: line.product.currency })),
+  );
 
   const changeQty = (product: Product, delta: number) => {
     setCart((current) => {
@@ -91,31 +101,54 @@ export function CustomerMenu() {
     try {
       ensureFirebase();
       const items: OrderItem[] = cart.map((line) => {
+        const currency: Currency = line.product.currency ?? "JPY";
         const item: OrderItem = {
           productId: line.product.id,
           productName: line.product.name,
           quantity: line.quantity,
           unitPrice: line.product.price,
           totalPrice: line.product.price * line.quantity,
+          currency,
           status: "pending",
         };
         if (line.note.trim()) item.note = line.note.trim();
         return item;
       });
+      const distinctCurrencies = new Set(items.map((item) => item.currency ?? "JPY"));
+      const orderCurrency: Currency | undefined = distinctCurrencies.size === 1 ? [...distinctCurrencies][0] : undefined;
+      let resolvedTable = table;
+      if (!resolvedTable && tableNumber) {
+        const inputKey = normalizeTableKey(tableNumber);
+        resolvedTable =
+          tables.find(
+            (item) => normalizeTableKey(item.tableNumber) === inputKey || normalizeTableKey(item.tableName) === inputKey,
+          ) ?? null;
+      }
       const code = createOrderCode();
-      await addDoc(collection(db, "orders"), {
+      const orderRef = await addDoc(collection(db, "orders"), {
         orderCode: code,
-        tableId: table?.id ?? "manual",
-        tableNumber,
+        tableId: resolvedTable?.id ?? "manual",
+        tableNumber: resolvedTable?.tableNumber ?? tableNumber,
         status: "pending",
         items,
         subtotal: total,
         totalAmount: total,
+        ...(orderCurrency ? { currency: orderCurrency } : {}),
         paymentStatus: "unpaid",
         ...(note.trim() ? { note: note.trim() } : {}),
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
       });
+      if (resolvedTable) {
+        try {
+          await updateDoc(doc(db, "tables", resolvedTable.id), {
+            status: "occupied",
+            currentOrderId: orderRef.id,
+          });
+        } catch {
+          // Order is already saved; table status will still reflect active orders in Admin.
+        }
+      }
       setOrderCode(code);
       setCart([]);
       setNote("");
@@ -133,8 +166,8 @@ export function CustomerMenu() {
       <header className="sticky top-0 z-10 border-b bg-white">
         <div className="mx-auto flex max-w-2xl items-center justify-between px-4 py-4">
           <div>
-            <h1 className="text-xl font-bold">Menu</h1>
-            <p className="text-sm text-gray-500">{table ? `${table.tableName} · Bàn ${table.tableNumber}` : "Chưa gắn bàn"}</p>
+            <h1 className="text-lg font-bold text-orange-600">Him Lam Restaurants - ベトナム料理</h1>
+            <p className="text-sm text-gray-500">{table ? `${table.tableName} · Bàn ${table.tableNumber}` : "Menu · Chưa gắn bàn"}</p>
           </div>
           <div className="font-medium text-orange-600">Giỏ: {count}</div>
         </div>
@@ -145,13 +178,31 @@ export function CustomerMenu() {
         {tableError && <p className="rounded-xl bg-amber-50 px-4 py-3 text-sm text-amber-800">{tableError}</p>}
         {!token && (
           <label className="block rounded-xl bg-white p-4 text-sm shadow-sm">
-            Số bàn
-            <input
-              className="mt-1 w-full rounded-lg border border-gray-200 px-3 py-2 outline-none focus:border-orange-400"
-              placeholder="Nhập số bàn, hoặc quét QR trên bàn"
-              value={manualTable}
-              onChange={(event) => setManualTable(event.target.value)}
-            />
+            Chọn bàn
+            {tables.length > 0 ? (
+              <select
+                className="mt-1 w-full rounded-lg border border-gray-200 bg-white px-3 py-2 outline-none focus:border-orange-400"
+                value={table?.id ?? ""}
+                onChange={(event) => {
+                  const chosen = tables.find((item) => item.id === event.target.value) ?? null;
+                  setTable(chosen);
+                }}
+              >
+                <option value="">-- Chọn số bàn --</option>
+                {tables.map((item) => (
+                  <option key={item.id} value={item.id}>
+                    Bàn {item.tableNumber} · {item.tableName}
+                  </option>
+                ))}
+              </select>
+            ) : (
+              <input
+                className="mt-1 w-full rounded-lg border border-gray-200 px-3 py-2 outline-none focus:border-orange-400"
+                placeholder="Nhập số bàn, hoặc quét QR trên bàn"
+                value={manualTable}
+                onChange={(event) => setManualTable(event.target.value)}
+              />
+            )}
           </label>
         )}
 
@@ -178,7 +229,7 @@ export function CustomerMenu() {
                       <div className="min-w-0 flex-1">
                         <h3 className="font-medium">{product.name}</h3>
                         {product.description && <p className="text-sm text-gray-500">{product.description}</p>}
-                        <p className="font-semibold text-orange-600">{formatMoney(product.price)}</p>
+                        <p className="font-semibold text-orange-600">{formatMoney(product.price, product.currency)}</p>
                       </div>
                       {!product.isAvailable ? (
                         <span className="text-sm text-gray-400">Hết món</span>
@@ -222,7 +273,7 @@ export function CustomerMenu() {
                   />
                 </div>
                 <span className="whitespace-nowrap text-gray-500">
-                  {line.quantity} × {formatMoney(line.product.price)}
+                  {line.quantity} × {formatMoney(line.product.price, line.product.currency)}
                 </span>
               </div>
             ))}
@@ -235,7 +286,7 @@ export function CustomerMenu() {
             <div className="flex items-center justify-between">
               <div>
                 <div className="font-medium">{count} món</div>
-                <div className="font-bold text-orange-600">{formatMoney(total)}</div>
+                <div className="font-bold text-orange-600">{totalLabel}</div>
               </div>
               <button
                 className="rounded-xl bg-orange-500 px-6 py-3 font-medium text-white disabled:opacity-50"
@@ -262,11 +313,17 @@ function QtyButton({ children, label, onClick }: { children: string; label: stri
 }
 
 function ProductThumb({ url, name }: { url?: string; name: string }) {
-  const [visible, setVisible] = useState(Boolean(url));
-  if (!url || !visible) return null;
+  const [failedUrl, setFailedUrl] = useState<string | null>(null);
+  if (!url || failedUrl === url) return null;
   return (
     // External menu photos are arbitrary URLs, so a plain image is intentional.
     // eslint-disable-next-line @next/next/no-img-element
-    <img alt={name} className="h-16 w-16 rounded-lg object-cover" src={url} onError={() => setVisible(false)} />
+    <img
+      alt={name}
+      className="h-16 w-16 shrink-0 rounded-lg object-cover"
+      referrerPolicy="no-referrer"
+      src={url}
+      onError={() => setFailedUrl(url)}
+    />
   );
 }

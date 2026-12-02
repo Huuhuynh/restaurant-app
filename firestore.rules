@@ -35,7 +35,13 @@ service cloud.firestore {
 
     match /tables/{id} {
       allow read: if true;
-      allow write: if isOwnerOrAdmin();
+      allow create, delete: if isOwnerOrAdmin();
+      allow update: if isOwnerOrAdmin()
+        || (
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'currentOrderId'])
+          && request.resource.data.status == 'occupied'
+          && resource.data.isActive == true
+        );
     }
 
     match /orders/{id} {

@@ -1,10 +1,10 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { signOut } from "firebase/auth";
+import { ChefHat, Home, LogOut, ShieldCheck } from "lucide-react";
 import { auth } from "@/lib/firebase";
-import { roleLabel } from "@/lib/labels";
 import { useSession } from "@/lib/session";
 
 export function StaffHeader({
@@ -17,44 +17,65 @@ export function StaffHeader({
   tone?: "light" | "dark";
 }) {
   const router = useRouter();
+  const pathname = usePathname();
   const profile = useSession((state) => state.profile);
   const dark = tone === "dark";
 
+  const linkClass = (active: boolean) => {
+    if (dark) {
+      return active
+        ? "inline-flex items-center gap-1.5 rounded-xl bg-white/15 px-3 py-1.5 text-sm font-semibold text-white"
+        : "inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-sm font-medium text-gray-300 transition hover:bg-white/10 hover:text-white";
+    }
+    return active
+      ? "inline-flex items-center gap-1.5 rounded-xl bg-orange-50 px-3 py-1.5 text-sm font-semibold text-orange-600"
+      : "inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-sm font-medium text-gray-600 transition hover:bg-gray-100 hover:text-gray-900";
+  };
+
   return (
-    <header className={dark ? "sticky top-0 z-10 border-b border-gray-700 bg-gray-800 px-4 py-3 text-white" : "sticky top-0 z-10 border-b bg-white px-4 py-3"}>
-      <div className="mx-auto flex max-w-5xl items-center justify-between gap-3">
-        <div>
-          <h1 className="text-xl font-bold">{title}</h1>
-          {subtitle && <p className={dark ? "text-sm text-gray-400" : "text-sm text-gray-500"}>{subtitle}</p>}
+    <header
+      className={
+        dark
+          ? "sticky top-0 z-20 border-b border-gray-800 bg-gray-900/95 px-4 py-3 text-white backdrop-blur"
+          : "sticky top-0 z-20 border-b border-gray-100 bg-white/95 px-4 py-3 backdrop-blur"
+      }
+    >
+      <div className="mx-auto flex max-w-6xl items-center justify-between gap-3">
+        <div className="min-w-0">
+          <h1 className={`truncate text-lg font-bold sm:text-xl ${dark ? "text-white" : "text-gray-900"}`}>{title}</h1>
+          {subtitle && <p className={`truncate text-xs sm:text-sm ${dark ? "text-gray-400" : "text-gray-500"}`}>{subtitle}</p>}
         </div>
-        <div className="flex items-center gap-1 text-sm">
-          {profile && (
-            <span className={dark ? "mr-1 hidden text-gray-300 sm:inline" : "mr-1 hidden text-gray-500 sm:inline"}>
-              {profile.displayName} · {roleLabel[profile.role]}
-            </span>
-          )}
-          <Link className={dark ? "rounded-lg px-2 py-1 hover:bg-gray-700" : "rounded-lg px-2 py-1 text-gray-600 hover:bg-gray-100"} href="/">
-            Trang chủ
+        <div className="flex shrink-0 items-center gap-1">
+          <Link className={linkClass(pathname === "/")} href="/">
+            <Home className="h-4 w-4" />
+            <span className="hidden sm:inline">Trang chủ</span>
           </Link>
           {profile && profile.role !== "kitchen" && (
-            <Link className={dark ? "rounded-lg px-2 py-1 hover:bg-gray-700" : "rounded-lg px-2 py-1 text-gray-600 hover:bg-gray-100"} href="/admin">
-              Admin
+            <Link className={linkClass(pathname.startsWith("/admin"))} href="/admin">
+              <ShieldCheck className="h-4 w-4" />
+              <span>Admin</span>
             </Link>
           )}
           {profile && profile.role !== "cashier" && (
-            <Link className={dark ? "rounded-lg px-2 py-1 hover:bg-gray-700" : "rounded-lg px-2 py-1 text-gray-600 hover:bg-gray-100"} href="/kitchen">
-              Bếp
+            <Link className={linkClass(pathname.startsWith("/kitchen"))} href="/kitchen">
+              <ChefHat className="h-4 w-4" />
+              <span>Bếp</span>
             </Link>
           )}
           <button
-            className={dark ? "rounded-lg px-2 py-1 hover:bg-gray-700" : "rounded-lg px-2 py-1 text-gray-600 hover:bg-gray-100"}
+            className={
+              dark
+                ? "inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-sm font-medium text-gray-300 transition hover:bg-red-500/20 hover:text-red-300"
+                : "inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-sm font-medium text-gray-600 transition hover:bg-red-50 hover:text-red-600"
+            }
             type="button"
             onClick={async () => {
               await signOut(auth);
               router.replace("/login");
             }}
           >
-            Thoát
+            <LogOut className="h-4 w-4" />
+            <span className="hidden sm:inline">Thoát</span>
           </button>
         </div>
       </div>
