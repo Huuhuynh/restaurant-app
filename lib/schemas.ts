@@ -17,6 +17,7 @@ export const productSchema = z.object({
   name: z.string().trim().min(1, "Nhập tên món"),
   nameJa: z.string().trim(),
   description: z.string().trim(),
+  descriptionJa: z.string().trim(),
   imageUrl: z
     .string()
     .trim()

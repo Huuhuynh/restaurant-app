@@ -9,7 +9,7 @@ import { firebaseMessage } from "@/lib/firebase-error";
 import { createdSeconds, formatAge, timestampKey, todayKey } from "@/lib/format";
 import { advanceLabel, itemStatusLabel, orderStatusLabel } from "@/lib/labels";
 import { advanceOrder, deriveOrderStatus, saveOrderState } from "@/lib/orders";
-import type { Order, OrderItem } from "@/types";
+import type { Order, OrderItem, Product } from "@/types";
 
 type KitchenFilter = "open" | "pending" | "confirmed" | "preparing" | "ready" | "done_tables";
 type DoneScope = "today" | "all";
@@ -18,6 +18,7 @@ const openStatusSet = new Set<Order["status"]>(["pending", "confirmed", "prepari
 
 export function KitchenBoard() {
   const [orders, setOrders] = useState<Order[]>([]);
+  const [products, setProducts] = useState<Product[]>([]);
   const [filter, setFilter] = useState<KitchenFilter>("open");
   const [doneScope, setDoneScope] = useState<DoneScope>("today");
   const [error, setError] = useState<string | null>(
@@ -33,7 +34,7 @@ export function KitchenBoard() {
 
   useEffect(() => {
     if (!firebaseReady) return;
-    const unsub = onSnapshot(
+    const unsubOrders = onSnapshot(
       collection(db, "orders"),
       (snap) => {
         const data = snap.docs.map((docSnap) => ({ id: docSnap.id, ...docSnap.data() }) as Order);
@@ -42,8 +43,22 @@ export function KitchenBoard() {
       },
       (snapshotError) => setError(firebaseMessage(snapshotError)),
     );
-    return () => unsub();
+    const unsubProducts = onSnapshot(collection(db, "products"), (snap) => {
+      setProducts(snap.docs.map((docSnap) => ({ id: docSnap.id, ...docSnap.data() }) as Product));
+    });
+    return () => {
+      unsubOrders();
+      unsubProducts();
+    };
   }, []);
+
+  const productNameJaMap = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const product of products) {
+      if (product.nameJa) map.set(product.id, product.nameJa);
+    }
+    return map;
+  }, [products]);
 
   const refDayKey = useMemo(() => {
     const localToday = todayKey();
@@ -282,6 +297,7 @@ export function KitchenBoard() {
                         {order.items.map((item, index) => {
                           const itemStyle = itemTheme(item.status);
                           const isDisabled = busyId === order.id || item.status === "cancelled" || item.status === "served";
+                          const nameJa = item.productNameJa ?? productNameJaMap.get(item.productId);
                           return (
                             <button
                               className={`flex w-full items-center justify-between gap-3 rounded-xl border px-3 py-2.5 text-left text-sm transition hover:brightness-110 disabled:cursor-default disabled:opacity-70 ${itemStyle.row}`}
@@ -303,6 +319,7 @@ export function KitchenBoard() {
                                   </span>
                                   {item.productName}
                                 </span>
+                                {nameJa && <span className="mt-0.5 block text-xs text-amber-200/80">{nameJa}</span>}
                                 {item.note ? (
                                   <span className="mt-1 block text-xs text-amber-300/90">Ghi chú: {item.note}</span>
                                 ) : null}

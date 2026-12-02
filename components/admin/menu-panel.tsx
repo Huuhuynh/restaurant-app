@@ -28,6 +28,7 @@ const emptyProduct: ProductForm = {
   name: "",
   nameJa: "",
   description: "",
+  descriptionJa: "",
   imageUrl: "",
   categoryId: "",
   price: 0,
@@ -278,12 +279,6 @@ export function MenuPanel() {
             </label>
 
             <label className="text-sm text-gray-700">
-              Tên tiếng Nhật (tùy chọn)
-              <input className={inputClass} placeholder="Ví dụ: 特製牛肉フォー" {...form.register("nameJa")} />
-              <FieldError message={form.formState.errors.nameJa?.message} />
-            </label>
-
-            <label className="text-sm text-gray-700">
               Đơn giá
               <div className="mt-1 flex gap-2">
                 <input
@@ -329,9 +324,30 @@ export function MenuPanel() {
             </label>
 
             <label className="text-sm text-gray-700 sm:col-span-2">
-              Mô tả ngắn
+              Mô tả ngắn (Tiếng Việt)
               <input className={inputClass} placeholder="Thành phần, hương vị, khẩu phần..." {...form.register("description")} />
             </label>
+
+            {/* Dedicated Japanese Language Section */}
+            <div className="rounded-xl border border-amber-200/80 bg-amber-50/50 p-3.5 sm:col-span-2">
+              <div className="mb-2.5 flex items-center justify-between">
+                <span className="text-xs font-bold uppercase tracking-wide text-amber-900">
+                  Ngôn ngữ tiếng Nhật (日本語)
+                </span>
+                <span className="text-[11px] text-amber-700">Hiển thị dưới tên món ở menu, bill, đơn & bếp</span>
+              </div>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <label className="text-sm text-gray-700">
+                  Tên món (日本語)
+                  <input className={inputClass} placeholder="Ví dụ: 特製牛肉フォー" {...form.register("nameJa")} />
+                  <FieldError message={form.formState.errors.nameJa?.message} />
+                </label>
+                <label className="text-sm text-gray-700">
+                  Mô tả (日本語)
+                  <input className={inputClass} placeholder="Ví dụ: 牛肉たっぷり特製フォー" {...form.register("descriptionJa")} />
+                </label>
+              </div>
+            </div>
 
             <label className="text-sm text-gray-700 sm:col-span-2">
               URL hình ảnh
@@ -578,6 +594,7 @@ export function MenuPanel() {
                       name: product.name,
                       nameJa: product.nameJa ?? "",
                       description: product.description ?? "",
+                      descriptionJa: product.descriptionJa ?? "",
                       imageUrl: product.imageUrl ?? "",
                       categoryId: product.categoryId,
                       price: product.price,

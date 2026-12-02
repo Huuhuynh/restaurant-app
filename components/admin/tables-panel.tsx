@@ -85,6 +85,13 @@ export function TablesPanel() {
     }
     return map;
   }, [products]);
+  const productNameJaMap = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const product of products) {
+      if (product.nameJa) map.set(product.id, product.nameJa);
+    }
+    return map;
+  }, [products]);
   const defaultCurrency = useMemo(() => dominantCurrency(products), [products]);
 
   const activeOrdersByTable = useMemo(() => {
@@ -532,6 +539,7 @@ export function TablesPanel() {
           defaultCurrency={defaultCurrency}
           orders={selectedOrders}
           productCurrencyMap={productCurrencyMap}
+          productNameJaMap={productNameJaMap}
           table={selectedTable}
           onClose={() => setSelectedTableId(null)}
           onPay={() => void payTableBill(selectedTable, selectedOrders)}
@@ -567,6 +575,7 @@ function TableBillModal({
   table,
   orders,
   productCurrencyMap,
+  productNameJaMap,
   defaultCurrency,
   busy,
   onClose,
@@ -575,6 +584,7 @@ function TableBillModal({
   table: Table;
   orders: Order[];
   productCurrencyMap: Map<string, Currency>;
+  productNameJaMap: Map<string, string>;
   defaultCurrency: Currency;
   busy: boolean;
   onClose: () => void;
@@ -587,6 +597,7 @@ function TableBillModal({
         key: `${order.id}-${item.productId}-${index}`,
         orderCode: order.orderCode,
         item,
+        nameJa: item.productNameJa ?? productNameJaMap.get(item.productId),
         currency: productCurrencyMap.get(item.productId) ?? item.currency ?? order.currency ?? defaultCurrency,
       })),
   );
@@ -633,7 +644,7 @@ function TableBillModal({
 
         <div className="p-5">
           <div className="divide-y divide-dashed divide-gray-200">
-            {lines.map(({ key, item, currency }) => (
+            {lines.map(({ key, item, nameJa, currency }) => (
               <div className="flex items-start justify-between gap-3 py-2.5 text-sm" key={key}>
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-1.5 font-medium text-gray-900">
@@ -645,6 +656,7 @@ function TableBillModal({
                       {itemStatusLabel[item.status]}
                     </span>
                   </div>
+                  {nameJa && <div className="mt-0.5 text-xs font-medium text-amber-800/80">{nameJa}</div>}
                   <div className="mt-0.5 text-xs text-gray-500">Đơn giá: {formatMoney(item.unitPrice, currency)}</div>
                   {item.note && <div className="mt-0.5 text-xs text-amber-700">Ghi chú: {item.note}</div>}
                 </div>

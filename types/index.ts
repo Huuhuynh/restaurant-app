@@ -7,6 +7,7 @@ export interface Product {
   name: string;
   nameJa?: string;
   description?: string;
+  descriptionJa?: string;
   imageUrl?: string;
   categoryId: string;
   price: number;
@@ -39,6 +40,7 @@ export interface Table {
 export interface OrderItem {
   productId: string;
   productName: string;
+  productNameJa?: string;
   quantity: number;
   unitPrice: number;
   totalPrice: number;

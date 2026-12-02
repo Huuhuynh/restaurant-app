@@ -50,6 +50,13 @@ export function ReportsPanel() {
     }
     return map;
   }, [products]);
+  const productNameJaMap = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const product of products) {
+      if (product.nameJa) map.set(product.id, product.nameJa);
+    }
+    return map;
+  }, [products]);
   const defaultCurrency = useMemo(() => dominantCurrency(products), [products]);
 
   const latestOrderDay = useMemo(() => {
@@ -80,7 +87,7 @@ export function ReportsPanel() {
 
     const paidEntries: { amount: number; currency?: Currency }[] = [];
     const unpaidEntries: { amount: number; currency?: Currency }[] = [];
-    const dishes = new Map<string, { name: string; qty: number; amount: number; currency: Currency }>();
+    const dishes = new Map<string, { name: string; nameJa?: string; qty: number; amount: number; currency: Currency }>();
     let paidOrderCount = 0;
     let unpaidOrderCount = 0;
     let totalAmountRaw = 0;
@@ -113,7 +120,9 @@ export function ReportsPanel() {
           totalAmountRaw += lineAmount;
 
           const dishKey = `${item.productId}::${currency}`;
-          const current = dishes.get(dishKey) ?? { name: item.productName, qty: 0, amount: 0, currency };
+          const nameJa = item.productNameJa ?? productNameJaMap.get(item.productId);
+          const current = dishes.get(dishKey) ?? { name: item.productName, nameJa, qty: 0, amount: 0, currency };
+          if (!current.nameJa && nameJa) current.nameJa = nameJa;
           current.qty += item.quantity;
           current.amount += lineAmount;
           dishes.set(dishKey, current);
@@ -156,7 +165,7 @@ export function ReportsPanel() {
       maxTopQty,
       recentOrders: orderSummaries.slice(0, 8),
     };
-  }, [defaultCurrency, effectiveDay, orders, productCurrencyMap, scope]);
+  }, [defaultCurrency, effectiveDay, orders, productCurrencyMap, productNameJaMap, scope]);
 
   return (
     <div className="space-y-5">
@@ -303,7 +312,10 @@ export function ReportsPanel() {
                       >
                         {index + 1}
                       </span>
-                      <span className="truncate font-medium text-gray-900">{item.name}</span>
+                      <div className="min-w-0">
+                        <span className="block truncate font-medium text-gray-900">{item.name}</span>
+                        {item.nameJa && <span className="block truncate text-xs text-amber-800/80">{item.nameJa}</span>}
+                      </div>
                     </div>
                     <div className="shrink-0 text-right">
                       <span className="font-semibold text-gray-900">{formatMoney(item.amount, item.currency)}</span>
