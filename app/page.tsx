@@ -153,7 +153,7 @@ export default function Home() {
                   href="/customer"
                 >
                   <UtensilsCrossed className="h-5 w-5" />
-                  <span>Xem thực đơn & Đặt món</span>
+                  <span>Xem thực đơn</span>
                   <ArrowRight className="h-4 w-4" />
                 </Link>
               </div>
@@ -218,7 +218,7 @@ export default function Home() {
                   <DishPhoto name={product.name} url={product.imageUrl} />
                   <div className="p-4">
                     <h3 className="truncate font-bold text-gray-900 group-hover:text-orange-600">{product.name}</h3>
-                    {product.nameJa && <p className="truncate text-xs font-medium text-amber-800/80">{product.nameJa}</p>}
+                    {product.nameJa && <p className="mt-0.5 truncate text-sm font-medium text-amber-800/90">{product.nameJa}</p>}
                     {product.description && (
                       <p className="mt-1 line-clamp-2 text-xs leading-relaxed text-gray-500">{product.description}</p>
                     )}
@@ -227,7 +227,7 @@ export default function Home() {
                         {formatMoney(product.price, product.currency)}
                       </span>
                       <span className="rounded-lg bg-orange-50 px-2.5 py-1 text-xs font-semibold text-orange-600 transition group-hover:bg-orange-500 group-hover:text-white">
-                        Đặt món
+                        Xem menu
                       </span>
                     </div>
                   </div>

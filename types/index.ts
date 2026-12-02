@@ -54,6 +54,7 @@ export interface Order {
   orderCode: string;
   tableId: string;
   tableNumber: string;
+  tableToken?: string;
   status: "pending" | "confirmed" | "preparing" | "ready" | "completed" | "cancelled";
   items: OrderItem[];
   subtotal: number;

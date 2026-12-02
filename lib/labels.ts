@@ -32,7 +32,7 @@ export const tableStatusLabel: Record<Table["status"], string> = {
 
 export const advanceLabel: Partial<Record<Order["status"], string>> = {
   pending: "Nhận đơn",
-  confirmed: "Bắt đầu làm",
+  confirmed: "Báo sẵn sàng",
   preparing: "Báo sẵn sàng",
   ready: "Đã giao",
 };

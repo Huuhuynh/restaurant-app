@@ -555,7 +555,7 @@ export function MenuPanel() {
                       </span>
                     )}
                   </div>
-                  {product.nameJa && <p className="truncate text-xs font-medium text-amber-800/80">{product.nameJa}</p>}
+                  {product.nameJa && <p className="mt-0.5 truncate text-sm font-medium text-amber-800/90">{product.nameJa}</p>}
                   {product.description && (
                     <p className="mt-0.5 truncate text-xs text-gray-500">{product.description}</p>
                   )}

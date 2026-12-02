@@ -1,24 +1,80 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { collection, onSnapshot } from "firebase/firestore";
-import { Bell, CheckCircle2, ChefHat, Clock, Flame, UtensilsCrossed, XCircle } from "lucide-react";
+import {
+  Bell,
+  BellRing,
+  CheckCircle2,
+  ChefHat,
+  Clock,
+  Flame,
+  Megaphone,
+  Volume2,
+  VolumeX,
+  X,
+  XCircle,
+} from "lucide-react";
 import { StaffHeader } from "@/components/staff-header";
 import { db, ensureFirebase, firebaseReady } from "@/lib/firebase";
 import { firebaseMessage } from "@/lib/firebase-error";
-import { createdSeconds, formatAge, timestampKey, todayKey } from "@/lib/format";
+import { createdSeconds, formatAge, normalizeTableKey, orderMatchesTable, timestampKey, todayKey } from "@/lib/format";
+import {
+  announceKitchenOrders,
+  isKitchenAudioUnlocked,
+  isSpeechSupported,
+  stopKitchenSpeech,
+  unlockKitchenAudio,
+  warmUpSpeechVoices,
+} from "@/lib/kitchen-alert";
 import { advanceLabel, itemStatusLabel, orderStatusLabel } from "@/lib/labels";
 import { advanceOrder, deriveOrderStatus, saveOrderState } from "@/lib/orders";
-import type { Order, OrderItem, Product } from "@/types";
+import type { Order, OrderItem, Product, Table } from "@/types";
 
-type KitchenFilter = "open" | "pending" | "confirmed" | "preparing" | "ready" | "done_tables";
+type KitchenFilter = "open" | "pending" | "preparing" | "ready" | "done_tables";
 type DoneScope = "today" | "all";
 
 const openStatusSet = new Set<Order["status"]>(["pending", "confirmed", "preparing", "ready"]);
+const SOUND_PREF_KEY = "himlam_kitchen_sound";
+const VOICE_PREF_KEY = "himlam_kitchen_voice";
+
+const prefListeners = new Set<() => void>();
+const subscribeNoop = () => () => {};
+
+function subscribePrefs(listener: () => void) {
+  prefListeners.add(listener);
+  const onStorage = () => listener();
+  window.addEventListener("storage", onStorage);
+  return () => {
+    prefListeners.delete(listener);
+    window.removeEventListener("storage", onStorage);
+  };
+}
+
+function readStoredBool(key: string, fallback = true) {
+  if (typeof window === "undefined") return fallback;
+  try {
+    const raw = window.localStorage.getItem(key);
+    if (raw === null) return fallback;
+    return raw === "1";
+  } catch {
+    return fallback;
+  }
+}
+
+function writeStoredBool(key: string, value: boolean) {
+  try {
+    window.localStorage.setItem(key, value ? "1" : "0");
+  } catch {
+    // Ignore storage quota or private mode errors
+  }
+  for (const listener of prefListeners) listener();
+}
 
 export function KitchenBoard() {
   const [orders, setOrders] = useState<Order[]>([]);
   const [products, setProducts] = useState<Product[]>([]);
+  const [tables, setTables] = useState<Table[]>([]);
   const [filter, setFilter] = useState<KitchenFilter>("open");
   const [doneScope, setDoneScope] = useState<DoneScope>("today");
   const [error, setError] = useState<string | null>(
@@ -26,6 +82,65 @@ export function KitchenBoard() {
   );
   const [now, setNow] = useState(() => Date.now());
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [audioUnlocked, setAudioUnlocked] = useState(() => isKitchenAudioUnlocked());
+  const [recentAlert, setRecentAlert] = useState<{ title: string; detail: string } | null>(null);
+  const [highlightedOrderIds, setHighlightedOrderIds] = useState<Set<string>>(() => new Set());
+
+  const soundEnabled = useSyncExternalStore(
+    subscribePrefs,
+    () => readStoredBool(SOUND_PREF_KEY, true),
+    () => true,
+  );
+  const voiceEnabled = useSyncExternalStore(
+    subscribePrefs,
+    () => readStoredBool(VOICE_PREF_KEY, true),
+    () => true,
+  );
+  const speechSupported = useSyncExternalStore(subscribeNoop, isSpeechSupported, () => true);
+
+  const tablesRef = useRef<Table[]>([]);
+  const alertPrefsRef = useRef({ sound: true, voice: true });
+  const ordersInitializedRef = useRef(false);
+  const seenOrderIdsRef = useRef<Set<string>>(new Set());
+  const alertBannerTimerRef = useRef<number | null>(null);
+  const highlightTimersRef = useRef<Map<string, number>>(new Map());
+
+  useEffect(() => {
+    tablesRef.current = tables;
+  }, [tables]);
+
+  useEffect(() => {
+    alertPrefsRef.current = { sound: soundEnabled, voice: voiceEnabled };
+  }, [soundEnabled, voiceEnabled]);
+
+  useEffect(() => {
+    warmUpSpeechVoices();
+    const highlightTimers = highlightTimersRef.current;
+    return () => {
+      stopKitchenSpeech();
+      if (alertBannerTimerRef.current !== null) {
+        window.clearTimeout(alertBannerTimerRef.current);
+      }
+      for (const timer of highlightTimers.values()) {
+        window.clearTimeout(timer);
+      }
+      highlightTimers.clear();
+    };
+  }, []);
+
+  useEffect(() => {
+    if ((!soundEnabled && !voiceEnabled) || audioUnlocked) return;
+    const handleUnlock = async () => {
+      const unlocked = await unlockKitchenAudio();
+      if (unlocked) setAudioUnlocked(true);
+    };
+    window.addEventListener("pointerdown", handleUnlock, { passive: true });
+    window.addEventListener("keydown", handleUnlock);
+    return () => {
+      window.removeEventListener("pointerdown", handleUnlock);
+      window.removeEventListener("keydown", handleUnlock);
+    };
+  }, [soundEnabled, voiceEnabled, audioUnlocked]);
 
   useEffect(() => {
     const timer = setInterval(() => setNow(Date.now()), 30000);
@@ -40,15 +155,107 @@ export function KitchenBoard() {
         const data = snap.docs.map((docSnap) => ({ id: docSnap.id, ...docSnap.data() }) as Order);
         setOrders(data);
         setError(null);
+
+        if (!ordersInitializedRef.current) {
+          ordersInitializedRef.current = true;
+          seenOrderIdsRef.current = new Set(data.map((item) => item.id));
+          return;
+        }
+
+        const newPendingOrders = data
+          .filter((item) => !seenOrderIdsRef.current.has(item.id) && item.status === "pending")
+          .sort((a, b) => createdSeconds(a.createdAt) - createdSeconds(b.createdAt));
+
+        seenOrderIdsRef.current = new Set(data.map((item) => item.id));
+
+        if (newPendingOrders.length === 0) return;
+
+        const alertEntries = newPendingOrders.map((order) => {
+          const matchedTable = tablesRef.current.find((table) => orderMatchesTable(order, table));
+          return {
+            tableNumber: order.tableNumber,
+            tableName: matchedTable?.tableName,
+          };
+        });
+
+        setHighlightedOrderIds((prev) => {
+          const next = new Set(prev);
+          for (const order of newPendingOrders) next.add(order.id);
+          return next;
+        });
+
+        for (const order of newPendingOrders) {
+          const existingTimer = highlightTimersRef.current.get(order.id);
+          if (existingTimer !== undefined) window.clearTimeout(existingTimer);
+          const timerId = window.setTimeout(() => {
+            highlightTimersRef.current.delete(order.id);
+            setHighlightedOrderIds((prev) => {
+              if (!prev.has(order.id)) return prev;
+              const next = new Set(prev);
+              next.delete(order.id);
+              return next;
+            });
+          }, 12000);
+          highlightTimersRef.current.set(order.id, timerId);
+        }
+
+        const tableSummary = newPendingOrders
+          .map((order) => {
+            const matchedTable = tablesRef.current.find((table) => orderMatchesTable(order, table));
+            const distinctName =
+              matchedTable?.tableName &&
+              normalizeTableKey(matchedTable.tableName) !== normalizeTableKey(order.tableNumber)
+                ? ` (${matchedTable.tableName})`
+                : "";
+            return `Bàn ${order.tableNumber}${distinctName}`;
+          })
+          .join(", ");
+
+        const totalNewItems = newPendingOrders.reduce(
+          (sum, order) =>
+            sum + order.items.filter((item) => item.status !== "cancelled").reduce((s, item) => s + item.quantity, 0),
+          0,
+        );
+
+        setRecentAlert({
+          title: newPendingOrders.length === 1 ? `Đơn mới: ${tableSummary}` : `${newPendingOrders.length} đơn mới: ${tableSummary}`,
+          detail: `${newPendingOrders.map((order) => order.orderCode).join(", ")} · ${totalNewItems} món`,
+        });
+
+        if (alertBannerTimerRef.current !== null) {
+          window.clearTimeout(alertBannerTimerRef.current);
+        }
+        alertBannerTimerRef.current = window.setTimeout(() => {
+          alertBannerTimerRef.current = null;
+          setRecentAlert(null);
+        }, 10000);
+
+        const prefs = alertPrefsRef.current;
+        if (prefs.sound || prefs.voice) {
+          void announceKitchenOrders(alertEntries, {
+            sound: prefs.sound,
+            voice: prefs.voice,
+          }).then((result) => {
+            if (prefs.sound) setAudioUnlocked(result.soundPlayed);
+          });
+        }
       },
       (snapshotError) => setError(firebaseMessage(snapshotError)),
     );
     const unsubProducts = onSnapshot(collection(db, "products"), (snap) => {
       setProducts(snap.docs.map((docSnap) => ({ id: docSnap.id, ...docSnap.data() }) as Product));
     });
+    const unsubTables = onSnapshot(collection(db, "tables"), (snap) => {
+      const data = snap.docs
+        .map((docSnap) => ({ id: docSnap.id, ...docSnap.data() }) as Table)
+        .sort((a, b) => a.tableNumber.localeCompare(b.tableNumber, "vi", { numeric: true }));
+      tablesRef.current = data;
+      setTables(data);
+    });
     return () => {
       unsubOrders();
       unsubProducts();
+      unsubTables();
     };
   }, []);
 
@@ -79,21 +286,65 @@ export function KitchenBoard() {
 
   const counts = useMemo(() => {
     let pending = 0;
-    let confirmed = 0;
     let preparing = 0;
     let ready = 0;
     for (const order of openOrders) {
       if (order.status === "pending") pending += 1;
-      else if (order.status === "confirmed") confirmed += 1;
-      else if (order.status === "preparing") preparing += 1;
+      else if (order.status === "confirmed" || order.status === "preparing") preparing += 1;
       else if (order.status === "ready") ready += 1;
     }
-    return { open: openOrders.length, pending, confirmed, preparing, ready };
+    return { open: openOrders.length, pending, preparing, ready };
   }, [openOrders]);
+
+  useEffect(() => {
+    const previousTitle = document.title;
+    document.title = counts.pending > 0 ? `🔔 (${counts.pending}) Đơn mới · Bếp` : "Bếp · Him Lam Restaurants";
+    return () => {
+      document.title = previousTitle;
+    };
+  }, [counts.pending]);
+
+  const handleToggleSound = async () => {
+    const next = !soundEnabled;
+    writeStoredBool(SOUND_PREF_KEY, next);
+    if (next) {
+      const unlocked = await unlockKitchenAudio();
+      setAudioUnlocked(unlocked);
+    }
+  };
+
+  const handleToggleVoice = () => {
+    const next = !voiceEnabled;
+    writeStoredBool(VOICE_PREF_KEY, next);
+    if (!next) stopKitchenSpeech();
+  };
+
+  const handleEnableAndTestAlert = async () => {
+    const unlocked = await unlockKitchenAudio();
+    setAudioUnlocked(unlocked);
+    const sampleTable = tables.find((table) => table.isActive) ?? tables[0];
+    const result = await announceKitchenOrders(
+      [
+        {
+          tableNumber: sampleTable?.tableNumber ?? "1",
+          tableName: sampleTable?.tableName,
+        },
+      ],
+      {
+        sound: true,
+        voice: speechSupported,
+        cancelPreviousSpeech: true,
+      },
+    );
+    setAudioUnlocked(result.soundPlayed);
+  };
 
   const visibleOpenOrders = useMemo(() => {
     if (filter === "open") return openOrders;
     if (filter === "done_tables") return [];
+    if (filter === "preparing") {
+      return openOrders.filter((order) => order.status === "preparing" || order.status === "confirmed");
+    }
     return openOrders.filter((order) => order.status === filter);
   }, [filter, openOrders]);
 
@@ -180,6 +431,84 @@ export function KitchenBoard() {
       <main className="mx-auto max-w-6xl space-y-5 p-4">
         {error && <p className="rounded-xl bg-red-500/20 px-4 py-3 text-sm text-red-200">{error}</p>}
 
+        {/* Kitchen Sound & Voice Alert Controls */}
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-gray-800 bg-gray-900/90 px-3.5 py-2.5">
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-semibold transition ${
+                soundEnabled
+                  ? "bg-emerald-500/20 text-emerald-300 ring-1 ring-emerald-500/40 hover:bg-emerald-500/30"
+                  : "bg-gray-800 text-gray-400 hover:bg-gray-700"
+              }`}
+              type="button"
+              onClick={() => void handleToggleSound()}
+            >
+              {soundEnabled ? <Volume2 className="h-3.5 w-3.5" /> : <VolumeX className="h-3.5 w-3.5" />}
+              <span>Chuông ting ting: {soundEnabled ? "Bật" : "Tắt"}</span>
+            </button>
+
+            <button
+              className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-semibold transition disabled:cursor-not-allowed disabled:opacity-50 ${
+                voiceEnabled && speechSupported
+                  ? "bg-sky-500/20 text-sky-300 ring-1 ring-sky-500/40 hover:bg-sky-500/30"
+                  : "bg-gray-800 text-gray-400 hover:bg-gray-700"
+              }`}
+              disabled={!speechSupported}
+              title={speechSupported ? "Bật hoặc tắt đọc tên bàn khi có đơn mới" : "Trình duyệt không hỗ trợ đọc giọng nói"}
+              type="button"
+              onClick={handleToggleVoice}
+            >
+              <Megaphone className="h-3.5 w-3.5" />
+              <span>
+                Đọc tên bàn: {!speechSupported ? "Không hỗ trợ" : voiceEnabled ? "Bật" : "Tắt"}
+              </span>
+            </button>
+
+            {soundEnabled && !audioUnlocked && (
+              <button
+                className="inline-flex items-center gap-1.5 rounded-xl bg-amber-400/20 px-3 py-1.5 text-xs font-semibold text-amber-200 ring-1 ring-amber-400/40 transition hover:bg-amber-400/30"
+                type="button"
+                onClick={() => void handleEnableAndTestAlert()}
+              >
+                <BellRing className="h-3.5 w-3.5 animate-bounce" />
+                <span>Bấm vào đây để kích hoạt âm thanh</span>
+              </button>
+            )}
+          </div>
+
+          <button
+            className="inline-flex items-center gap-1.5 rounded-xl bg-gray-800 px-3 py-1.5 text-xs font-semibold text-gray-200 transition hover:bg-gray-700"
+            type="button"
+            onClick={() => void handleEnableAndTestAlert()}
+          >
+            <BellRing className="h-3.5 w-3.5 text-yellow-400" />
+            <span>Thử chuông</span>
+          </button>
+        </div>
+
+        {/* Live Incoming Order Toast Banner */}
+        {recentAlert && (
+          <div className="flex items-center justify-between gap-3 rounded-2xl border border-yellow-400/50 bg-yellow-400/15 px-4 py-3 text-yellow-100 shadow-lg">
+            <div className="flex items-center gap-3">
+              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-yellow-400 text-black">
+                <BellRing className="h-5 w-5 animate-bounce" />
+              </span>
+              <div>
+                <p className="text-sm font-bold text-yellow-200">{recentAlert.title}</p>
+                <p className="text-xs text-yellow-100/80">{recentAlert.detail}</p>
+              </div>
+            </div>
+            <button
+              aria-label="Đóng thông báo"
+              className="rounded-lg p-1.5 text-yellow-200/80 transition hover:bg-yellow-400/20 hover:text-white"
+              type="button"
+              onClick={() => setRecentAlert(null)}
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+        )}
+
         {/* Quick Status Filter & Summary Pills */}
         <div className="flex flex-wrap items-center gap-2">
           <FilterPill
@@ -198,14 +527,6 @@ export function KitchenBoard() {
             label="Chờ nhận"
             pulse={counts.pending > 0}
             onClick={() => setFilter("pending")}
-          />
-          <FilterPill
-            active={filter === "confirmed"}
-            colorClass="bg-sky-400 text-black"
-            count={counts.confirmed}
-            icon={<UtensilsCrossed className="h-4 w-4" />}
-            label="Đã nhận"
-            onClick={() => setFilter("confirmed")}
           />
           <FilterPill
             active={filter === "preparing"}
@@ -245,17 +566,34 @@ export function KitchenBoard() {
                 const progressPct = activeItems.length > 0 ? Math.round((doneItems / activeItems.length) * 100) : 0;
                 const ageMins = ageMinutes(order.createdAt, now);
                 const isUrgent = ageMins >= 15 && order.status !== "ready";
+                const isNewAlert = highlightedOrderIds.has(order.id);
+                const matchedTable = tables.find((table) => orderMatchesTable(order, table));
+                const distinctTableName =
+                  matchedTable?.tableName &&
+                  normalizeTableKey(matchedTable.tableName) !== normalizeTableKey(order.tableNumber)
+                    ? matchedTable.tableName
+                    : null;
 
                 return (
                   <article
-                    className={`flex flex-col overflow-hidden rounded-2xl border-2 bg-gray-900 shadow-lg ${theme.cardBorder}`}
+                    className={`flex flex-col overflow-hidden rounded-2xl border-2 bg-gray-900 shadow-lg transition ${theme.cardBorder} ${
+                      isNewAlert ? "ring-2 ring-yellow-300 ring-offset-2 ring-offset-gray-950" : ""
+                    }`}
                     key={order.id}
                   >
                     {/* Colored Card Header */}
                     <div className={`flex items-start justify-between gap-3 px-4 py-3 ${theme.headerBg}`}>
                       <div>
-                        <div className="flex items-center gap-2">
+                        <div className="flex flex-wrap items-center gap-2">
                           <h2 className="text-lg font-bold text-white">Bàn {order.tableNumber}</h2>
+                          {distinctTableName && (
+                            <span className="text-xs font-medium text-gray-300">{distinctTableName}</span>
+                          )}
+                          {isNewAlert && (
+                            <span className="animate-pulse rounded-md bg-yellow-400 px-1.5 py-0.5 text-[10px] font-extrabold text-black">
+                              MỚI
+                            </span>
+                          )}
                           <span className="rounded-md bg-black/30 px-1.5 py-0.5 text-[11px] text-gray-300">
                             {order.orderCode}
                           </span>
@@ -319,7 +657,7 @@ export function KitchenBoard() {
                                   </span>
                                   {item.productName}
                                 </span>
-                                {nameJa && <span className="mt-0.5 block text-xs text-amber-200/80">{nameJa}</span>}
+                                {nameJa && <span className="mt-0.5 block text-sm font-medium text-amber-200/90">{nameJa}</span>}
                                 {item.note ? (
                                   <span className="mt-1 block text-xs text-amber-300/90">Ghi chú: {item.note}</span>
                                 ) : null}
@@ -520,16 +858,7 @@ function orderTheme(status: Order["status"]) {
       actionBtn: "bg-sky-400 text-black",
     };
   }
-  if (status === "confirmed") {
-    return {
-      cardBorder: "border-sky-400/70",
-      headerBg: "bg-sky-400/15",
-      badge: "bg-sky-400 text-black",
-      bar: "bg-sky-400",
-      actionBtn: "bg-orange-400 text-black",
-    };
-  }
-  if (status === "preparing") {
+  if (status === "confirmed" || status === "preparing") {
     return {
       cardBorder: "border-orange-400/70",
       headerBg: "bg-orange-400/15",

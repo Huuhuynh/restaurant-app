@@ -356,7 +356,7 @@ export function OrdersPanel() {
                           <span className="font-medium">{item.productName}</span>
                           <span className="ml-2 text-xs text-gray-400">({itemStatusLabel[item.status]})</span>
                         </div>
-                        {nameJa && <span className="mt-0.5 block text-xs text-amber-800/80">{nameJa}</span>}
+                        {nameJa && <span className="mt-0.5 block text-sm text-amber-800/90">{nameJa}</span>}
                         {item.note && <span className="mt-0.5 block text-xs text-amber-700">Ghi chú: {item.note}</span>}
                       </div>
                       <span className="whitespace-nowrap text-xs font-semibold text-gray-700">

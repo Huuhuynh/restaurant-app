@@ -1,8 +1,9 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import Link from "next/link";
 import dynamic from "next/dynamic";
-import { addDoc, collection, deleteDoc, deleteField, doc, onSnapshot, updateDoc } from "firebase/firestore";
+import { addDoc, collection, deleteDoc, deleteField, doc, onSnapshot, setDoc, updateDoc } from "firebase/firestore";
 import { useForm } from "react-hook-form";
 import {
   Check,
@@ -48,7 +49,37 @@ export function TablesPanel() {
     firebaseReady ? null : firebaseMessage({ code: "auth/invalid-api-key" }),
   );
   const [copied, setCopied] = useState<string | null>(null);
+  const syncedQrRef = useRef<Map<string, string>>(new Map());
   const form = useForm<TableForm>({ defaultValues: { tableNumber: "", tableName: "" } });
+
+  const syncTableQr = async (entry: {
+    id: string;
+    tableNumber: string;
+    tableName: string;
+    qrToken: string;
+    isActive: boolean;
+  }) => {
+    if (!entry.qrToken) return;
+    try {
+      await setDoc(doc(db, "tableQrs", entry.qrToken), {
+        tableId: entry.id,
+        tableNumber: entry.tableNumber,
+        tableName: entry.tableName,
+        isActive: entry.isActive,
+      });
+    } catch {
+      // Ignore if Firestore rules for `tableQrs` have not been published yet.
+    }
+  };
+
+  const removeTableQr = async (qrToken: string) => {
+    if (!qrToken) return;
+    try {
+      await deleteDoc(doc(db, "tableQrs", qrToken));
+    } catch {
+      // Ignore if Firestore rules for `tableQrs` have not been published yet.
+    }
+  };
 
   useEffect(() => {
     if (!firebaseReady) return;
@@ -57,6 +88,14 @@ export function TablesPanel() {
       (snap) => {
         const data = snap.docs.map((docSnap) => ({ id: docSnap.id, ...docSnap.data() }) as Table);
         setTables(data.sort((a, b) => a.tableNumber.localeCompare(b.tableNumber, "vi", { numeric: true })));
+        for (const item of data) {
+          if (!item.qrToken) continue;
+          const signature = `${item.qrToken}|${item.tableNumber}|${item.tableName}|${item.isActive}`;
+          if (syncedQrRef.current.get(item.id) !== signature) {
+            syncedQrRef.current.set(item.id, signature);
+            void syncTableQr(item);
+          }
+        }
       },
       (snapshotError) => setError(firebaseMessage(snapshotError)),
     );
@@ -214,10 +253,18 @@ export function TablesPanel() {
     }
     try {
       ensureFirebase();
-      await addDoc(collection(db, "tables"), {
+      const qrToken = crypto.randomUUID();
+      const tableRef = await addDoc(collection(db, "tables"), {
         ...parsed.data,
-        qrToken: crypto.randomUUID(),
+        qrToken,
         status: "available",
+        isActive: true,
+      });
+      await syncTableQr({
+        id: tableRef.id,
+        tableNumber: parsed.data.tableNumber,
+        tableName: parsed.data.tableName,
+        qrToken,
         isActive: true,
       });
       form.reset();
@@ -422,6 +469,15 @@ export function TablesPanel() {
 
                     {/* Action buttons */}
                     <div className="mt-3 flex flex-wrap gap-1.5" onClick={(event) => event.stopPropagation()}>
+                      {table.isActive && (
+                        <Link
+                          className="inline-flex items-center gap-1 rounded-lg bg-orange-500 px-2.5 py-1.5 text-xs font-semibold text-white transition hover:bg-orange-600"
+                          href={`/customer?tableId=${table.id}`}
+                        >
+                          <Plus className="h-3.5 w-3.5" />
+                          Lên đơn
+                        </Link>
+                      )}
                       <button
                         className="inline-flex items-center gap-1 rounded-lg bg-gray-100 px-2.5 py-1.5 text-xs font-medium text-gray-700 transition hover:bg-gray-200"
                         type="button"
@@ -437,16 +493,16 @@ export function TablesPanel() {
                       <button
                         className="inline-flex items-center gap-1 rounded-lg bg-gray-100 px-2.5 py-1.5 text-xs font-medium text-gray-700 transition hover:bg-gray-200"
                         type="button"
-                        onClick={() => {
+                        onClick={async () => {
                           try {
                             ensureFirebase();
+                            const nextToken = crypto.randomUUID();
+                            await updateDoc(doc(db, "tables", table.id), { qrToken: nextToken });
+                            await syncTableQr({ ...table, qrToken: nextToken });
+                            await removeTableQr(table.qrToken);
                           } catch (updateError) {
                             setError(firebaseMessage(updateError));
-                            return;
                           }
-                          void updateDoc(doc(db, "tables", table.id), { qrToken: crypto.randomUUID() }).catch((updateError) =>
-                            setError(firebaseMessage(updateError)),
-                          );
                         }}
                       >
                         <RefreshCw className="h-3.5 w-3.5" />
@@ -455,16 +511,15 @@ export function TablesPanel() {
                       <button
                         className="inline-flex items-center gap-1 rounded-lg bg-gray-100 px-2.5 py-1.5 text-xs font-medium text-gray-700 transition hover:bg-gray-200"
                         type="button"
-                        onClick={() => {
+                        onClick={async () => {
                           try {
                             ensureFirebase();
+                            const nextActive = !table.isActive;
+                            await updateDoc(doc(db, "tables", table.id), { isActive: nextActive });
+                            await syncTableQr({ ...table, isActive: nextActive });
                           } catch (updateError) {
                             setError(firebaseMessage(updateError));
-                            return;
                           }
-                          void updateDoc(doc(db, "tables", table.id), { isActive: !table.isActive }).catch((updateError) =>
-                            setError(firebaseMessage(updateError)),
-                          );
                         }}
                       >
                         {table.isActive ? <Lock className="h-3.5 w-3.5" /> : <Unlock className="h-3.5 w-3.5" />}
@@ -473,17 +528,15 @@ export function TablesPanel() {
                       <button
                         className="inline-flex items-center gap-1 rounded-lg bg-red-50 px-2.5 py-1.5 text-xs font-medium text-red-600 transition hover:bg-red-100"
                         type="button"
-                        onClick={() => {
+                        onClick={async () => {
                           if (!window.confirm(`Xóa bàn ${table.tableNumber}? QR cũ sẽ không dùng được.`)) return;
                           try {
                             ensureFirebase();
+                            await deleteDoc(doc(db, "tables", table.id));
+                            await removeTableQr(table.qrToken);
                           } catch (deleteError) {
                             setError(firebaseMessage(deleteError));
-                            return;
                           }
-                          void deleteDoc(doc(db, "tables", table.id)).catch((deleteError) =>
-                            setError(firebaseMessage(deleteError)),
-                          );
                         }}
                       >
                         <Trash2 className="h-3.5 w-3.5" />
@@ -656,7 +709,7 @@ function TableBillModal({
                       {itemStatusLabel[item.status]}
                     </span>
                   </div>
-                  {nameJa && <div className="mt-0.5 text-xs font-medium text-amber-800/80">{nameJa}</div>}
+                  {nameJa && <div className="mt-0.5 text-sm font-medium text-amber-800/90">{nameJa}</div>}
                   <div className="mt-0.5 text-xs text-gray-500">Đơn giá: {formatMoney(item.unitPrice, currency)}</div>
                   {item.note && <div className="mt-0.5 text-xs text-amber-700">Ghi chú: {item.note}</div>}
                 </div>

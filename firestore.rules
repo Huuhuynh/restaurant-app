@@ -11,6 +11,7 @@ service cloud.firestore {
 
     function isActiveStaff(roles) {
       return isSignedIn()
+        && exists(/databases/$(database)/documents/users/$(request.auth.uid))
         && userDoc().get('isActive', true) != false
         && userDoc().role in roles;
     }
@@ -23,6 +24,19 @@ service cloud.firestore {
       return isActiveStaff(['owner', 'admin', 'kitchen', 'cashier']);
     }
 
+    function validTableOrder(tableId, tableToken, tableNumber) {
+      return tableId is string
+        && tableId.size() > 0
+        && tableId.size() <= 128
+        && tableToken is string
+        && tableToken.size() >= 16
+        && tableToken.size() <= 128
+        && exists(/databases/$(database)/documents/tables/$(tableId))
+        && get(/databases/$(database)/documents/tables/$(tableId)).data.isActive == true
+        && get(/databases/$(database)/documents/tables/$(tableId)).data.qrToken == tableToken
+        && get(/databases/$(database)/documents/tables/$(tableId)).data.tableNumber == tableNumber;
+    }
+
     match /products/{id} {
       allow read: if true;
       allow write: if isOwnerOrAdmin();
@@ -33,31 +47,71 @@ service cloud.firestore {
       allow write: if isOwnerOrAdmin();
     }
 
+    match /tableQrs/{token} {
+      allow get: if true;
+      allow list: if false;
+      allow write: if isOwnerOrAdmin();
+    }
+
     match /tables/{id} {
-      allow read: if true;
+      allow read: if isStaff();
       allow create, delete: if isOwnerOrAdmin();
       allow update: if isOwnerOrAdmin()
         || (
           request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'currentOrderId'])
           && request.resource.data.status == 'occupied'
           && resource.data.isActive == true
+          && (
+            isStaff()
+            || (
+              request.resource.data.currentOrderId is string
+              && request.resource.data.currentOrderId.size() > 0
+              && request.resource.data.currentOrderId.size() <= 128
+              && exists(/databases/$(database)/documents/orders/$(request.resource.data.currentOrderId))
+              && get(/databases/$(database)/documents/orders/$(request.resource.data.currentOrderId)).data.tableId == id
+              && get(/databases/$(database)/documents/orders/$(request.resource.data.currentOrderId)).data.tableToken == resource.data.qrToken
+            )
+          )
         );
     }
 
     match /orders/{id} {
       allow read: if isStaff();
-      allow create: if request.resource.data.status == 'pending'
+      allow create: if request.resource.data.keys().hasOnly([
+          'orderCode', 'tableId', 'tableNumber', 'tableToken', 'status',
+          'items', 'subtotal', 'totalAmount', 'currency', 'paymentStatus',
+          'note', 'createdAt', 'updatedAt'
+        ])
+        && request.resource.data.status == 'pending'
         && request.resource.data.paymentStatus == 'unpaid'
+        && request.resource.data.tableId is string
+        && request.resource.data.tableId.size() > 0
+        && request.resource.data.tableId.size() <= 128
         && request.resource.data.tableNumber is string
         && request.resource.data.tableNumber.size() > 0
-        && request.resource.data.tableId is string
+        && request.resource.data.tableNumber.size() <= 30
         && request.resource.data.orderCode is string
+        && request.resource.data.orderCode.size() > 0
+        && request.resource.data.orderCode.size() <= 30
+        && (!('note' in request.resource.data) || (request.resource.data.note is string && request.resource.data.note.size() <= 300))
+        && (!('currency' in request.resource.data) || request.resource.data.currency in ['VND', 'USD', 'JPY'])
         && request.resource.data.items is list
         && request.resource.data.items.size() > 0
         && request.resource.data.items.size() <= 40
         && request.resource.data.totalAmount is number
         && request.resource.data.totalAmount >= 0
-        && request.resource.data.subtotal == request.resource.data.totalAmount;
+        && request.resource.data.subtotal is number
+        && request.resource.data.subtotal == request.resource.data.totalAmount
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.updatedAt == request.time
+        && (
+          isStaff()
+          || validTableOrder(
+            request.resource.data.tableId,
+            request.resource.data.tableToken,
+            request.resource.data.tableNumber
+          )
+        );
       allow update, delete: if isStaff();
     }
 

@@ -314,7 +314,7 @@ export function ReportsPanel() {
                       </span>
                       <div className="min-w-0">
                         <span className="block truncate font-medium text-gray-900">{item.name}</span>
-                        {item.nameJa && <span className="block truncate text-xs text-amber-800/80">{item.nameJa}</span>}
+                        {item.nameJa && <span className="block truncate text-sm text-amber-800/90">{item.nameJa}</span>}
                       </div>
                     </div>
                     <div className="shrink-0 text-right">

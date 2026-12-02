@@ -13,18 +13,17 @@ export function deriveOrderStatus(items: OrderItem[], current: Order["status"]):
   if (active.every((item) => item.status === "ready" || item.status === "served")) return "ready";
   if (active.some((item) => item.status !== "pending")) return "preparing";
   if (current === "pending") return "pending";
-  return "confirmed";
+  return "preparing";
 }
 
 export function advanceOrder(order: Order): { status: Order["status"]; items: OrderItem[] } | null {
-  if (order.status === "pending") return { status: "confirmed", items: order.items };
-  if (order.status === "confirmed") {
+  if (order.status === "pending") {
     return {
       status: "preparing",
       items: order.items.map((item) => (item.status === "pending" ? { ...item, status: "preparing" } : item)),
     };
   }
-  if (order.status === "preparing") {
+  if (order.status === "confirmed" || order.status === "preparing") {
     return {
       status: "ready",
       items: order.items.map((item) => (item.status === "cancelled" ? item : { ...item, status: "ready" })),

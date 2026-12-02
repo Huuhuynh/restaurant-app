@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { signOut } from "firebase/auth";
-import { ChefHat, Home, LogOut, ShieldCheck } from "lucide-react";
+import { ChefHat, Home, LogOut, ShieldCheck, UtensilsCrossed } from "lucide-react";
 import { auth } from "@/lib/firebase";
 import { useSession } from "@/lib/session";
 
@@ -50,6 +50,12 @@ export function StaffHeader({
             <Home className="h-4 w-4" />
             <span className="hidden sm:inline">Trang chủ</span>
           </Link>
+          {profile && (
+            <Link className={linkClass(pathname.startsWith("/customer"))} href="/customer">
+              <UtensilsCrossed className="h-4 w-4" />
+              <span>Lên đơn</span>
+            </Link>
+          )}
           {profile && profile.role !== "kitchen" && (
             <Link className={linkClass(pathname.startsWith("/admin"))} href="/admin">
               <ShieldCheck className="h-4 w-4" />
