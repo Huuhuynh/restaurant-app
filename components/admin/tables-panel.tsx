@@ -8,6 +8,9 @@ import { useForm } from "react-hook-form";
 import {
   Check,
   Copy,
+  Download,
+  LayoutGrid,
+  List,
   Lock,
   Plus,
   Receipt,
@@ -30,6 +33,7 @@ import {
 } from "@/lib/format";
 import { itemStatusLabel, orderStatusLabel, tableStatusLabel } from "@/lib/labels";
 import { saveOrderState } from "@/lib/orders";
+import { downloadAllTableQrsZip, downloadTableQr } from "@/lib/qr-download";
 import { tableSchema, type TableForm } from "@/lib/schemas";
 import type { Currency, Order, Product, Table } from "@/types";
 import { inputClass, primaryButtonClass } from "@/components/ui";
@@ -37,12 +41,16 @@ import { inputClass, primaryButtonClass } from "@/components/ui";
 const TableQr = dynamic(() => import("@/components/admin/table-qr").then((mod) => mod.TableQr), { ssr: false });
 
 type TableFilter = "all" | "occupied" | "available" | "waiting_payment";
+type TableViewMode = "grid" | "list";
 
 export function TablesPanel() {
   const [tables, setTables] = useState<Table[]>([]);
   const [orders, setOrders] = useState<Order[]>([]);
   const [products, setProducts] = useState<Product[]>([]);
   const [filter, setFilter] = useState<TableFilter>("all");
+  const [viewMode, setViewMode] = useState<TableViewMode>("grid");
+  const [downloadingAll, setDownloadingAll] = useState(false);
+  const [downloadingId, setDownloadingId] = useState<string | null>(null);
   const [selectedTableId, setSelectedTableId] = useState<string | null>(null);
   const [payingTableId, setPayingTableId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(
@@ -359,42 +367,95 @@ export function TablesPanel() {
         </form>
       </section>
 
-      {/* Filter Bar */}
-      <div className="flex flex-wrap items-center gap-2">
-        {(
-          [
-            { id: "all", label: "Tất cả", count: summary.total },
-            { id: "occupied", label: "Có khách", count: summary.occupied },
-            { id: "waiting_payment", label: "Chờ thanh toán", count: summary.waiting },
-            { id: "available", label: "Trống", count: summary.available },
-          ] as const
-        ).map((item) => (
-          <button
-            className={
-              filter === item.id
-                ? "inline-flex items-center gap-2 rounded-xl bg-blue-600 px-3.5 py-2 text-xs font-semibold text-white shadow-sm"
-                : "inline-flex items-center gap-2 rounded-xl bg-white px-3.5 py-2 text-xs font-medium text-gray-600 shadow-sm ring-1 ring-gray-100 hover:bg-gray-50"
-            }
-            key={item.id}
-            type="button"
-            onClick={() => setFilter(item.id)}
-          >
-            <span>{item.label}</span>
-            <span
+      {/* Filter, View Switcher & Bulk QR Download Bar */}
+      <div className="flex flex-col gap-3 rounded-2xl border border-gray-100 bg-white p-3.5 shadow-sm lg:flex-row lg:items-center lg:justify-between">
+        <div className="flex flex-wrap items-center gap-2">
+          {(
+            [
+              { id: "all", label: "Tất cả", count: summary.total },
+              { id: "occupied", label: "Có khách", count: summary.occupied },
+              { id: "waiting_payment", label: "Chờ thanh toán", count: summary.waiting },
+              { id: "available", label: "Trống", count: summary.available },
+            ] as const
+          ).map((item) => (
+            <button
               className={
                 filter === item.id
-                  ? "rounded-full bg-white/20 px-1.5 py-0.5 text-[11px]"
-                  : "rounded-full bg-gray-100 px-1.5 py-0.5 text-[11px] text-gray-500"
+                  ? "inline-flex items-center gap-2 rounded-xl bg-blue-600 px-3 py-1.5 text-xs font-semibold text-white shadow-sm"
+                  : "inline-flex items-center gap-2 rounded-xl bg-gray-100 px-3 py-1.5 text-xs font-medium text-gray-700 hover:bg-gray-200/70"
               }
+              key={item.id}
+              type="button"
+              onClick={() => setFilter(item.id)}
             >
-              {item.count}
-            </span>
-          </button>
-        ))}
+              <span>{item.label}</span>
+              <span
+                className={
+                  filter === item.id
+                    ? "rounded-full bg-white/20 px-1.5 py-0.5 text-[11px]"
+                    : "rounded-full bg-white px-1.5 py-0.5 text-[11px] text-gray-500"
+                }
+              >
+                {item.count}
+              </span>
+            </button>
+          ))}
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="flex rounded-xl bg-gray-100 p-1 text-xs font-semibold">
+            <button
+              className={
+                viewMode === "grid"
+                  ? "inline-flex items-center gap-1.5 rounded-lg bg-white px-2.5 py-1 text-blue-600 shadow-sm"
+                  : "inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-gray-600 hover:text-gray-900"
+              }
+              type="button"
+              onClick={() => setViewMode("grid")}
+            >
+              <LayoutGrid className="h-3.5 w-3.5" />
+              Thẻ
+            </button>
+            <button
+              className={
+                viewMode === "list"
+                  ? "inline-flex items-center gap-1.5 rounded-lg bg-white px-2.5 py-1 text-blue-600 shadow-sm"
+                  : "inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-gray-600 hover:text-gray-900"
+              }
+              type="button"
+              onClick={() => setViewMode("list")}
+            >
+              <List className="h-3.5 w-3.5" />
+              Danh sách
+            </button>
+          </div>
+
+          {visibleTables.length > 0 && (
+            <button
+              className="inline-flex items-center gap-1.5 rounded-xl bg-[#9E1B16] px-3.5 py-2 text-xs font-semibold text-white shadow-sm transition hover:bg-[#861612] disabled:opacity-50"
+              disabled={downloadingAll}
+              type="button"
+              onClick={async () => {
+                setDownloadingAll(true);
+                setError(null);
+                try {
+                  await downloadAllTableQrsZip(visibleTables);
+                } catch (downloadError) {
+                  setError(downloadError instanceof Error ? downloadError.message : "Không thể tải tất cả QR.");
+                } finally {
+                  setDownloadingAll(false);
+                }
+              }}
+            >
+              <Download className="h-3.5 w-3.5" />
+              {downloadingAll ? "Đang tạo file ZIP..." : `Tải tất cả QR (${visibleTables.length})`}
+            </button>
+          )}
+        </div>
       </div>
 
-      {/* Tables Grid */}
-      <div className="grid gap-4 md:grid-cols-2">
+      {/* Tables Grid or List */}
+      <div className={viewMode === "grid" ? "grid gap-4 md:grid-cols-2" : "space-y-2.5"}>
         {visibleTables.map((table) => {
           const tableOrders = activeOrdersByTable.get(table.id) ?? [];
           const hasOrders = tableOrders.length > 0;
@@ -414,6 +475,168 @@ export function TablesPanel() {
           const effectiveStatus: Table["status"] = hasOrders && table.status === "available" ? "occupied" : table.status;
           const theme = tableCardTheme(effectiveStatus);
 
+          const handleDownloadOne = async () => {
+            setDownloadingId(table.id);
+            setError(null);
+            try {
+              await downloadTableQr(table);
+            } catch (downloadError) {
+              setError(downloadError instanceof Error ? downloadError.message : "Không thể tải mã QR.");
+            } finally {
+              setDownloadingId(null);
+            }
+          };
+
+          if (viewMode === "list") {
+            return (
+              <article
+                className={`flex flex-col justify-between gap-3 rounded-2xl border bg-white p-3.5 shadow-sm transition lg:flex-row lg:items-center ${
+                  hasOrders ? "cursor-pointer border-orange-200 hover:border-orange-400 hover:shadow-md" : "border-gray-100"
+                } ${!table.isActive ? "opacity-75" : ""}`}
+                key={table.id}
+                onClick={() => {
+                  if (hasOrders) setSelectedTableId(table.id);
+                }}
+              >
+                <div className="flex min-w-0 items-center gap-3.5">
+                  <div className="shrink-0 rounded-xl border border-gray-100 bg-gray-50 p-1">
+                    <TableQr id={`table-qr-${table.id}`} size={56} token={table.qrToken} />
+                  </div>
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <h2 className="text-sm font-bold text-gray-900">Bàn {table.tableNumber}</h2>
+                      <span className="truncate text-xs text-gray-500">{table.tableName}</span>
+                      <span className={theme.badge}>
+                        <span className={`h-1.5 w-1.5 rounded-full ${theme.dot}`} />
+                        {tableStatusLabel[effectiveStatus]}
+                      </span>
+                      {!table.isActive && (
+                        <span className="inline-flex items-center gap-1 rounded-md bg-gray-100 px-2 py-0.5 text-[11px] text-gray-500">
+                          <Lock className="h-3 w-3" /> Khóa
+                        </span>
+                      )}
+                    </div>
+                    {hasOrders && (
+                      <div className="mt-1 inline-flex items-center gap-1.5 rounded-lg bg-orange-50 px-2 py-0.5 text-xs text-orange-800">
+                        <Receipt className="h-3.5 w-3.5 text-orange-600" />
+                        <span>
+                          {itemCount} món · <strong>{billTotal}</strong>
+                        </span>
+                        <span className="font-semibold text-orange-600 underline">Xem bill</span>
+                      </div>
+                    )}
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-1.5" onClick={(event) => event.stopPropagation()}>
+                  <select
+                    aria-label={`Trạng thái bàn ${table.tableNumber}`}
+                    className="rounded-lg border border-gray-200 bg-gray-50 px-2 py-1.5 text-xs font-medium text-gray-800 outline-none focus:border-orange-400"
+                    value={effectiveStatus}
+                    onChange={(event) => {
+                      const status = event.target.value;
+                      try {
+                        ensureFirebase();
+                      } catch (updateError) {
+                        setError(firebaseMessage(updateError));
+                        return;
+                      }
+                      void updateDoc(doc(db, "tables", table.id), { status }).catch((updateError) =>
+                        setError(firebaseMessage(updateError)),
+                      );
+                    }}
+                  >
+                    <option value="available">Trống</option>
+                    <option value="occupied">Có khách</option>
+                    <option value="waiting_payment">Chờ thanh toán</option>
+                  </select>
+                  {table.isActive && (
+                    <Link
+                      className="inline-flex items-center gap-1 rounded-lg bg-orange-500 px-2.5 py-1.5 text-xs font-semibold text-white transition hover:bg-orange-600"
+                      href={`/customer?tableId=${table.id}`}
+                    >
+                      <Plus className="h-3.5 w-3.5" />
+                      Lên đơn
+                    </Link>
+                  )}
+                  <button
+                    className="inline-flex items-center gap-1 rounded-lg bg-blue-50 px-2.5 py-1.5 text-xs font-semibold text-blue-700 transition hover:bg-blue-100 disabled:opacity-50"
+                    disabled={downloadingId === table.id}
+                    type="button"
+                    onClick={() => void handleDownloadOne()}
+                  >
+                    <Download className="h-3.5 w-3.5" />
+                    {downloadingId === table.id ? "Đang tải..." : "Tải QR"}
+                  </button>
+                  <button
+                    className="inline-flex items-center gap-1 rounded-lg bg-gray-100 px-2.5 py-1.5 text-xs font-medium text-gray-700 transition hover:bg-gray-200"
+                    type="button"
+                    onClick={async () => {
+                      await navigator.clipboard.writeText(`${window.location.origin}/customer?t=${table.qrToken}`);
+                      setCopied(table.id);
+                      setTimeout(() => setCopied((prev) => (prev === table.id ? null : prev)), 2000);
+                    }}
+                  >
+                    {copied === table.id ? <Check className="h-3.5 w-3.5 text-emerald-600" /> : <Copy className="h-3.5 w-3.5" />}
+                    {copied === table.id ? "Đã chép" : "Link"}
+                  </button>
+                  <button
+                    className="rounded-lg bg-gray-100 p-1.5 text-gray-700 transition hover:bg-gray-200"
+                    title="Đổi QR mới"
+                    type="button"
+                    onClick={async () => {
+                      try {
+                        ensureFirebase();
+                        const nextToken = crypto.randomUUID();
+                        await updateDoc(doc(db, "tables", table.id), { qrToken: nextToken });
+                        await syncTableQr({ ...table, qrToken: nextToken });
+                        await removeTableQr(table.qrToken);
+                      } catch (updateError) {
+                        setError(firebaseMessage(updateError));
+                      }
+                    }}
+                  >
+                    <RefreshCw className="h-3.5 w-3.5" />
+                  </button>
+                  <button
+                    className="rounded-lg bg-gray-100 p-1.5 text-gray-700 transition hover:bg-gray-200"
+                    title={table.isActive ? "Khóa bàn" : "Mở bàn"}
+                    type="button"
+                    onClick={async () => {
+                      try {
+                        ensureFirebase();
+                        const nextActive = !table.isActive;
+                        await updateDoc(doc(db, "tables", table.id), { isActive: nextActive });
+                        await syncTableQr({ ...table, isActive: nextActive });
+                      } catch (updateError) {
+                        setError(firebaseMessage(updateError));
+                      }
+                    }}
+                  >
+                    {table.isActive ? <Lock className="h-3.5 w-3.5" /> : <Unlock className="h-3.5 w-3.5" />}
+                  </button>
+                  <button
+                    className="rounded-lg bg-red-50 p-1.5 text-red-600 transition hover:bg-red-100"
+                    title="Xóa bàn"
+                    type="button"
+                    onClick={async () => {
+                      if (!window.confirm(`Xóa bàn ${table.tableNumber}? QR cũ sẽ không dùng được.`)) return;
+                      try {
+                        ensureFirebase();
+                        await deleteDoc(doc(db, "tables", table.id));
+                        await removeTableQr(table.qrToken);
+                      } catch (deleteError) {
+                        setError(firebaseMessage(deleteError));
+                      }
+                    }}
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              </article>
+            );
+          }
+
           return (
             <article
               className={`overflow-hidden rounded-2xl border bg-white shadow-sm transition ${
@@ -432,7 +655,7 @@ export function TablesPanel() {
               <div className="p-4">
                 <div className="flex gap-4">
                   <div className="shrink-0 rounded-xl border border-gray-100 bg-gray-50/70 p-2">
-                    <TableQr token={table.qrToken} />
+                    <TableQr id={`table-qr-${table.id}`} token={table.qrToken} />
                   </div>
 
                   <div className="flex min-w-0 flex-1 flex-col justify-between">
@@ -478,6 +701,15 @@ export function TablesPanel() {
                           Lên đơn
                         </Link>
                       )}
+                      <button
+                        className="inline-flex items-center gap-1 rounded-lg bg-blue-50 px-2.5 py-1.5 text-xs font-semibold text-blue-700 transition hover:bg-blue-100 disabled:opacity-50"
+                        disabled={downloadingId === table.id}
+                        type="button"
+                        onClick={() => void handleDownloadOne()}
+                      >
+                        <Download className="h-3.5 w-3.5" />
+                        {downloadingId === table.id ? "Đang tải..." : "Tải QR"}
+                      </button>
                       <button
                         className="inline-flex items-center gap-1 rounded-lg bg-gray-100 px-2.5 py-1.5 text-xs font-medium text-gray-700 transition hover:bg-gray-200"
                         type="button"
