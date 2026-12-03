@@ -13,6 +13,7 @@ import {
   List,
   Lock,
   Plus,
+  Printer,
   Receipt,
   RefreshCw,
   Trash2,
@@ -33,8 +34,10 @@ import {
 } from "@/lib/format";
 import { itemStatusLabel, orderStatusLabel, tableStatusLabel } from "@/lib/labels";
 import { saveOrderState } from "@/lib/orders";
+import { printK80Receipt } from "@/lib/print-receipt";
 import { downloadAllTableQrsZip, downloadTableQr } from "@/lib/qr-download";
 import { tableSchema, type TableForm } from "@/lib/schemas";
+import { useSession } from "@/lib/session";
 import type { Currency, Order, Product, Table } from "@/types";
 import { inputClass, primaryButtonClass } from "@/components/ui";
 
@@ -44,6 +47,7 @@ type TableFilter = "all" | "occupied" | "available" | "waiting_payment";
 type TableViewMode = "grid" | "list";
 
 export function TablesPanel() {
+  const profile = useSession((state) => state.profile);
   const [tables, setTables] = useState<Table[]>([]);
   const [orders, setOrders] = useState<Order[]>([]);
   const [products, setProducts] = useState<Product[]>([]);
@@ -821,13 +825,42 @@ export function TablesPanel() {
       {selectedTable && selectedOrders.length > 0 && (
         <TableBillModal
           busy={payingTableId === selectedTable.id}
+          cashierName={profile?.displayName}
           defaultCurrency={defaultCurrency}
           orders={selectedOrders}
           productCurrencyMap={productCurrencyMap}
           productNameJaMap={productNameJaMap}
           table={selectedTable}
           onClose={() => setSelectedTableId(null)}
-          onPay={() => void payTableBill(selectedTable, selectedOrders)}
+          onPay={(shouldPrint) => {
+            if (shouldPrint) {
+              const receiptLines = selectedOrders.flatMap((order) =>
+                order.items
+                  .filter((item) => item.status !== "cancelled")
+                  .map((item) => ({
+                    name: item.productName,
+                    nameJa: item.productNameJa ?? productNameJaMap.get(item.productId),
+                    quantity: item.quantity,
+                    unitPrice: item.unitPrice,
+                    totalPrice: item.totalPrice,
+                    currency: productCurrencyMap.get(item.productId) ?? item.currency ?? order.currency ?? defaultCurrency,
+                    note: item.note,
+                  })),
+              );
+              const notes = selectedOrders.map((order) => order.note?.trim()).filter(Boolean);
+              printK80Receipt({
+                tableNumber: selectedTable.tableNumber,
+                tableName: selectedTable.tableName,
+                orderCodes: selectedOrders.map((o) => o.orderCode),
+                lines: receiptLines,
+                generalNote: notes.join(" · ") || undefined,
+                paid: true,
+                cashierName: profile?.displayName,
+                defaultCurrency,
+              });
+            }
+            void payTableBill(selectedTable, selectedOrders);
+          }}
         />
       )}
     </div>
@@ -862,6 +895,7 @@ function TableBillModal({
   productCurrencyMap,
   productNameJaMap,
   defaultCurrency,
+  cashierName,
   busy,
   onClose,
   onPay,
@@ -871,9 +905,10 @@ function TableBillModal({
   productCurrencyMap: Map<string, Currency>;
   productNameJaMap: Map<string, string>;
   defaultCurrency: Currency;
+  cashierName?: string;
   busy: boolean;
   onClose: () => void;
-  onPay: () => void;
+  onPay: (shouldPrint: boolean) => void;
 }) {
   const lines = orders.flatMap((order) =>
     order.items
@@ -958,26 +993,55 @@ function TableBillModal({
             </div>
           )}
 
-          <div className="mt-4 flex items-center justify-between rounded-xl bg-gray-50 px-4 py-3">
-            <div>
+          <div className="mt-4 space-y-3 rounded-xl bg-gray-50 px-4 py-3">
+            <div className="flex items-center justify-between">
               <div className="text-xs text-gray-500">Tổng cộng ({totalQty} món)</div>
               <div className="text-xl font-bold text-orange-600">{grandTotal}</div>
             </div>
-            <div className="flex gap-2">
+            <div className="flex flex-wrap justify-end gap-2">
               <button
-                className="rounded-xl bg-white px-4 py-2 text-sm font-medium text-gray-700 ring-1 ring-gray-200 hover:bg-gray-100"
+                className="inline-flex items-center gap-1.5 rounded-xl bg-white px-3.5 py-2 text-xs font-semibold text-gray-700 ring-1 ring-gray-200 hover:bg-gray-100"
                 type="button"
-                onClick={onClose}
+                onClick={() =>
+                  printK80Receipt({
+                    tableNumber: table.tableNumber,
+                    tableName: table.tableName,
+                    orderCodes: orders.map((order) => order.orderCode),
+                    lines: lines.map((line) => ({
+                      name: line.item.productName,
+                      nameJa: line.nameJa,
+                      quantity: line.item.quantity,
+                      unitPrice: line.item.unitPrice,
+                      totalPrice: line.item.totalPrice,
+                      currency: line.currency,
+                      note: line.item.note,
+                    })),
+                    generalNote: notes.join(" · ") || undefined,
+                    paid: false,
+                    cashierName,
+                    defaultCurrency,
+                  })
+                }
               >
-                Đóng
+                <Printer className="h-4 w-4" />
+                In tạm tính K80
               </button>
               <button
-                className="rounded-xl bg-emerald-600 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-emerald-700 disabled:opacity-50"
+                className="rounded-xl bg-emerald-100 px-3.5 py-2 text-xs font-semibold text-emerald-800 hover:bg-emerald-200 disabled:opacity-50"
                 disabled={busy}
                 type="button"
-                onClick={onPay}
+                onClick={() => onPay(false)}
               >
-                {busy ? "Đang xử lý..." : "Thanh toán & trả bàn"}
+                {busy ? "Đang xử lý..." : "Thanh toán"}
+              </button>
+              <button
+                className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2 text-xs font-semibold text-white shadow-sm hover:bg-emerald-700 disabled:opacity-50"
+                disabled={busy}
+                type="button"
+                onClick={() => onPay(true)}
+              >
+                <Printer className="h-4 w-4" />
+                {busy ? "Đang xử lý..." : "Thanh toán & In bill"}
               </button>
             </div>
           </div>

@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { collection, deleteField, doc, onSnapshot, updateDoc } from "firebase/firestore";
-import { CheckCircle2, Clock, Receipt, RotateCcw, Search, Wallet, XCircle } from "lucide-react";
+import { CheckCircle2, Clock, Printer, Receipt, RotateCcw, Search, Wallet, XCircle } from "lucide-react";
 import { db, ensureFirebase, firebaseReady } from "@/lib/firebase";
 import { firebaseMessage } from "@/lib/firebase-error";
 import {
@@ -16,12 +16,15 @@ import {
 } from "@/lib/format";
 import { itemStatusLabel, orderStatusLabel } from "@/lib/labels";
 import { saveOrderState } from "@/lib/orders";
+import { printK80Receipt } from "@/lib/print-receipt";
+import { useSession } from "@/lib/session";
 import type { Currency, Order, Product } from "@/types";
 
 type Scope = "open" | "today" | "all";
 type PaymentFilter = "all" | "unpaid" | "paid";
 
 export function OrdersPanel() {
+  const profile = useSession((state) => state.profile);
   const [orders, setOrders] = useState<Order[]>([]);
   const [products, setProducts] = useState<Product[]>([]);
   const [scope, setScope] = useState<Scope>("open");
@@ -375,16 +378,80 @@ export function OrdersPanel() {
 
               {/* Actions */}
               <div className="mt-3 flex flex-wrap items-center justify-end gap-2 border-t border-gray-100 pt-3 text-xs font-semibold">
-                {order.paymentStatus !== "paid" && order.status !== "cancelled" && (
+                {order.status !== "cancelled" && (
                   <button
-                    className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 py-2 text-white shadow-sm transition hover:bg-emerald-700 disabled:opacity-50"
-                    disabled={busyId === order.id}
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-gray-100 px-3 py-2 text-gray-700 transition hover:bg-gray-200"
                     type="button"
-                    onClick={() => void update(order, "paid")}
+                    onClick={() =>
+                      printK80Receipt({
+                        tableNumber: order.tableNumber,
+                        orderCodes: [order.orderCode],
+                        lines: order.items
+                          .filter((item) => item.status !== "cancelled")
+                          .map((item) => ({
+                            name: item.productName,
+                            nameJa: item.productNameJa ?? productNameJaMap.get(item.productId),
+                            quantity: item.quantity,
+                            unitPrice: item.unitPrice,
+                            totalPrice: item.totalPrice,
+                            currency:
+                              productCurrencyMap.get(item.productId) ?? item.currency ?? order.currency ?? defaultCurrency,
+                            note: item.note,
+                          })),
+                        generalNote: order.note,
+                        paid: order.paymentStatus === "paid",
+                        cashierName: profile?.displayName,
+                        defaultCurrency,
+                      })
+                    }
                   >
-                    <CheckCircle2 className="h-4 w-4" />
-                    Đã thanh toán
+                    <Printer className="h-3.5 w-3.5" />
+                    In bill K80
                   </button>
+                )}
+                {order.paymentStatus !== "paid" && order.status !== "cancelled" && (
+                  <>
+                    <button
+                      className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-100 px-3 py-2 text-emerald-800 transition hover:bg-emerald-200 disabled:opacity-50"
+                      disabled={busyId === order.id}
+                      type="button"
+                      onClick={() => void update(order, "paid")}
+                    >
+                      <CheckCircle2 className="h-3.5 w-3.5" />
+                      Đã thanh toán
+                    </button>
+                    <button
+                      className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 py-2 text-white shadow-sm transition hover:bg-emerald-700 disabled:opacity-50"
+                      disabled={busyId === order.id}
+                      type="button"
+                      onClick={() => {
+                        printK80Receipt({
+                          tableNumber: order.tableNumber,
+                          orderCodes: [order.orderCode],
+                          lines: order.items
+                            .filter((item) => item.status !== "cancelled")
+                            .map((item) => ({
+                              name: item.productName,
+                              nameJa: item.productNameJa ?? productNameJaMap.get(item.productId),
+                              quantity: item.quantity,
+                              unitPrice: item.unitPrice,
+                              totalPrice: item.totalPrice,
+                              currency:
+                                productCurrencyMap.get(item.productId) ?? item.currency ?? order.currency ?? defaultCurrency,
+                              note: item.note,
+                            })),
+                          generalNote: order.note,
+                          paid: true,
+                          cashierName: profile?.displayName,
+                          defaultCurrency,
+                        });
+                        void update(order, "paid");
+                      }}
+                    >
+                      <Printer className="h-3.5 w-3.5" />
+                      Thanh toán & In bill
+                    </button>
+                  </>
                 )}
                 {order.paymentStatus === "paid" && (
                   <button
