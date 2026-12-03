@@ -15,7 +15,18 @@ import {
   updateDoc,
   where,
 } from "firebase/firestore";
-import { ChevronDown, ChevronUp, QrCode, ShieldCheck, ShoppingBag } from "lucide-react";
+import {
+  CheckCircle2,
+  ChevronDown,
+  ChevronUp,
+  Minus,
+  Plus,
+  QrCode,
+  Search,
+  ShieldCheck,
+  ShoppingBag,
+  UtensilsCrossed,
+} from "lucide-react";
 import { db, ensureFirebase, firebaseReady } from "@/lib/firebase";
 import { firebaseMessage } from "@/lib/firebase-error";
 import { bySortName, formatCurrencyTotals, formatMoney } from "@/lib/format";
@@ -39,6 +50,8 @@ export function CustomerMenu() {
   const [table, setTable] = useState<Table | null>(null);
   const [cart, setCart] = useState<CartLine[]>([]);
   const [cartOpen, setCartOpen] = useState(false);
+  const [selectedCategory, setSelectedCategory] = useState<string>("all");
+  const [searchQuery, setSearchQuery] = useState("");
   const [note, setNote] = useState("");
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
@@ -235,42 +248,130 @@ export function CustomerMenu() {
     }
   };
 
-  if (loading) return <div className="p-8 text-center text-gray-500">Đang tải menu...</div>;
+  const filteredProducts = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return products.filter((product) => {
+      if (selectedCategory !== "all" && product.categoryId !== selectedCategory) return false;
+      if (
+        q &&
+        !product.name.toLowerCase().includes(q) &&
+        !(product.nameJa ?? "").toLowerCase().includes(q) &&
+        !(product.description ?? "").toLowerCase().includes(q)
+      ) {
+        return false;
+      }
+      return true;
+    });
+  }, [products, searchQuery, selectedCategory]);
+
+  const displayedCategories = useMemo(
+    () => visibleCategories.filter((cat) => filteredProducts.some((prod) => prod.categoryId === cat.id)),
+    [filteredProducts, visibleCategories],
+  );
+
+  if (loading) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-[#FDFBF7] p-8 text-center text-sm text-gray-500">
+        Đang tải thực đơn...
+      </div>
+    );
+  }
 
   return (
-    <div className={`min-h-screen bg-gray-50 ${canAddToCart ? "pb-40" : "pb-12"}`}>
-      <header className="sticky top-0 z-10 border-b bg-white">
-        <div className="mx-auto flex max-w-2xl items-center justify-between gap-3 px-4 py-4">
-          <div className="min-w-0">
-            <h1 className="truncate text-lg font-bold text-orange-600">Him Lam Restaurants - ベトナム料理</h1>
-            <p className="text-sm text-gray-500">
-              {canOrder && table
-                ? `${table.tableName} · Bàn ${table.tableNumber}`
-                : isStaff
-                  ? "Chế độ nhân viên · Chọn bàn để lên đơn"
-                  : "Thực đơn quán · Chỉ xem"}
-            </p>
+    <div className={`min-h-screen bg-[#FDFBF7] text-gray-900 ${canAddToCart ? "pb-28" : "pb-12"}`}>
+      {/* Brand Header */}
+      <header className="sticky top-0 z-20 border-b-2 border-[#F8D54B] bg-gradient-to-r from-[#8F1914] via-[#A62019] to-[#7A130F] text-white shadow-md">
+        <div className="mx-auto flex max-w-2xl items-center justify-between gap-3 px-4 py-3">
+          <div className="flex min-w-0 items-center gap-2.5">
+            <Link
+              aria-label="Trang chủ"
+              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#F8D54B] text-[#8F1914] shadow-sm"
+              href="/"
+            >
+              <UtensilsCrossed className="h-5 w-5" />
+            </Link>
+            <div className="min-w-0">
+              <h1 className="truncate text-base font-extrabold tracking-tight text-white">
+                Him Lam Restaurants · ベトナム料理
+              </h1>
+              <p className="mt-0.5 truncate text-xs text-amber-100/90">
+                {canOrder && table ? (
+                  <span className="inline-flex items-center gap-1 rounded-full bg-black/25 px-2 py-0.5 font-semibold text-[#F8D54B]">
+                    Bàn {table.tableNumber} · {table.tableName}
+                  </span>
+                ) : isStaff ? (
+                  "Chế độ nhân viên · Chọn bàn để lên đơn"
+                ) : (
+                  "Thực đơn quán · Chỉ xem"
+                )}
+              </p>
+            </div>
           </div>
+
           {canAddToCart ? (
             <button
-              className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-orange-50 px-3 py-1.5 text-sm font-semibold text-orange-600 transition hover:bg-orange-100 disabled:opacity-50"
+              className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-[#F8D54B] px-3 py-2 text-xs font-bold text-[#7A130F] shadow-sm transition active:scale-95 disabled:opacity-60"
               disabled={count === 0}
               type="button"
               onClick={() => setCartOpen((prev) => !prev)}
             >
               <ShoppingBag className="h-4 w-4" />
-              <span>Giỏ: {count}</span>
+              <span>Giỏ ({count})</span>
             </button>
           ) : (
-            <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-amber-50 px-3 py-1 text-xs font-semibold text-amber-800 ring-1 ring-amber-200">
+            <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-white/15 px-2.5 py-1 text-xs font-semibold text-amber-100">
               <QrCode className="h-3.5 w-3.5" />
               Chỉ xem
             </span>
           )}
         </div>
+
+        {/* Sticky Search & Category Pills */}
+        {visibleCategories.length > 0 && (
+          <div className="border-t border-white/10 bg-[#FDFBF7]/95 text-gray-900 backdrop-blur">
+            <div className="mx-auto max-w-2xl space-y-2 px-4 py-2.5">
+              <div className="relative">
+                <Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-gray-400" />
+                <input
+                  className="w-full rounded-xl border border-amber-900/15 bg-white py-2 pr-3 pl-9 text-sm outline-none focus:border-[#9E1B16]"
+                  placeholder="Tìm món ăn / メニュー検索..."
+                  value={searchQuery}
+                  onChange={(event) => setSearchQuery(event.target.value)}
+                />
+              </div>
+              <div className="flex gap-1.5 overflow-x-auto pb-0.5">
+                <button
+                  className={
+                    selectedCategory === "all"
+                      ? "shrink-0 rounded-full bg-[#9E1B16] px-3.5 py-1.5 text-xs font-bold text-white shadow-sm"
+                      : "shrink-0 rounded-full bg-white px-3.5 py-1.5 text-xs font-medium text-gray-700 ring-1 ring-amber-900/15 hover:bg-amber-50"
+                  }
+                  type="button"
+                  onClick={() => setSelectedCategory("all")}
+                >
+                  Tất cả ({products.length})
+                </button>
+                {visibleCategories.map((cat) => (
+                  <button
+                    className={
+                      selectedCategory === cat.id
+                        ? "shrink-0 rounded-full bg-[#9E1B16] px-3.5 py-1.5 text-xs font-bold text-white shadow-sm"
+                        : "shrink-0 rounded-full bg-white px-3.5 py-1.5 text-xs font-medium text-gray-700 ring-1 ring-amber-900/15 hover:bg-amber-50"
+                    }
+                    key={cat.id}
+                    type="button"
+                    onClick={() => setSelectedCategory(cat.id)}
+                  >
+                    {cat.name}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+        )}
       </header>
 
-      <main className="mx-auto max-w-2xl space-y-6 px-4 py-6">
+      <main className="mx-auto max-w-2xl space-y-5 px-4 py-4">
         {error && <p className="rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700">{error}</p>}
         {tableError && !isStaff && (
           <div className="flex items-start gap-3 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3.5 text-sm text-amber-900">
@@ -282,11 +383,11 @@ export function CustomerMenu() {
           </div>
         )}
         {!token && !tableError && !isStaff && (
-          <div className="flex items-start gap-3 rounded-2xl border border-orange-200 bg-orange-50/80 px-4 py-3.5 text-sm text-orange-950">
-            <QrCode className="mt-0.5 h-5 w-5 shrink-0 text-orange-600" />
+          <div className="flex items-start gap-3 rounded-2xl border border-amber-200 bg-amber-50/80 px-4 py-3.5 text-sm text-amber-950">
+            <QrCode className="mt-0.5 h-5 w-5 shrink-0 text-[#9E1B16]" />
             <div>
               <p className="font-semibold">Chế độ xem thực đơn</p>
-              <p className="mt-0.5 text-orange-800">
+              <p className="mt-0.5 text-xs leading-relaxed text-amber-900/90 sm:text-sm">
                 Để tránh đơn ảo, chức năng đặt món chỉ mở khi bạn <strong>quét mã QR đặt tại bàn ở quán</strong>.
               </p>
             </div>
@@ -302,17 +403,17 @@ export function CustomerMenu() {
                 </span>
               </div>
               <Link
-                className="text-xs font-semibold text-orange-600 hover:underline"
+                className="text-xs font-semibold text-[#9E1B16] hover:underline"
                 href={profile.role === "kitchen" ? "/kitchen" : "/admin"}
               >
-                ← Về trang {profile.role === "kitchen" ? "Bếp" : "Admin"}
+                ← Về trang {profile.role === "kitchen" ? "Bếp" : profile.role === "cashier" ? "Thu ngân" : "Admin"}
               </Link>
             </div>
             {tableError && <p className="text-xs text-amber-700">{tableError} Bạn vẫn có thể chọn bàn bên dưới:</p>}
             <label className="block text-sm font-medium text-gray-700">
               Chọn bàn
               <select
-                className="mt-1 w-full rounded-xl border border-gray-200 bg-white px-3 py-2.5 text-sm outline-none focus:border-orange-400"
+                className="mt-1 w-full rounded-xl border border-gray-200 bg-white px-3 py-2.5 text-sm outline-none focus:border-[#9E1B16]"
                 value={table?.id ?? ""}
                 onChange={(event) => {
                   const chosen = staffTables.find((item) => item.id === event.target.value) ?? null;
@@ -335,43 +436,77 @@ export function CustomerMenu() {
         )}
 
         {orderCode && (
-          <div className="rounded-xl bg-emerald-50 px-4 py-3 text-sm text-emerald-800">
-            Đã gửi order <strong>{orderCode}</strong>. Bếp sẽ nhận trong ít phút.
-            <button className="ml-2 underline" type="button" onClick={() => setOrderCode(null)}>
-              Đặt tiếp
-            </button>
+          <div className="flex items-start gap-3 rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3.5 text-sm text-emerald-900 shadow-sm">
+            <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-emerald-600" />
+            <div className="flex-1">
+              Đã gửi order <strong>{orderCode}</strong>! Bếp sẽ chế biến trong ít phút.
+              <button
+                className="ml-2 font-bold text-emerald-700 underline"
+                type="button"
+                onClick={() => setOrderCode(null)}
+              >
+                Đặt thêm món
+              </button>
+            </div>
           </div>
         )}
 
-        {visibleCategories.map((category) => (
+        {displayedCategories.map((category) => (
           <section key={category.id}>
-            <h2 className="mb-3 text-lg font-semibold">{category.name}</h2>
+            <h2 className="mb-3 flex items-center gap-2 text-base font-extrabold text-[#8F1914]">
+              <span className="h-4 w-1 rounded-full bg-[#F8D54B]" />
+              {category.name}
+            </h2>
             <div className="space-y-3">
-              {products
+              {filteredProducts
                 .filter((product) => product.categoryId === category.id)
                 .map((product) => {
                   const line = cart.find((item) => item.product.id === product.id);
                   return (
-                    <div className="flex items-center gap-4 rounded-xl bg-white p-4 shadow-sm" key={product.id}>
+                    <div
+                      className={`flex items-center gap-3.5 rounded-2xl border bg-white p-3.5 shadow-sm transition ${
+                        line ? "border-amber-400 ring-2 ring-amber-100" : "border-amber-900/10"
+                      }`}
+                      key={product.id}
+                    >
                       <ProductThumb name={product.name} url={product.imageUrl} />
                       <div className="min-w-0 flex-1">
-                        <h3 className="font-medium text-gray-900">{product.name}</h3>
-                        {product.nameJa && <p className="mt-0.5 text-sm font-medium text-amber-800/90">{product.nameJa}</p>}
-                        {product.description && <p className="mt-0.5 text-sm text-gray-500">{product.description}</p>}
-                        {product.descriptionJa && <p className="text-sm text-gray-400">{product.descriptionJa}</p>}
-                        <p className="mt-1 font-semibold text-orange-600">{formatMoney(product.price, product.currency)}</p>
+                        <h3 className="text-[15px] font-bold leading-snug text-gray-900">{product.name}</h3>
+                        {product.nameJa && (
+                          <p className="mt-0.5 text-xs font-semibold text-amber-800/90 sm:text-sm">{product.nameJa}</p>
+                        )}
+                        {product.description && (
+                          <p className="mt-1 line-clamp-2 text-xs leading-relaxed text-gray-500">{product.description}</p>
+                        )}
+                        {product.descriptionJa && (
+                          <p className="line-clamp-1 text-xs text-gray-400">{product.descriptionJa}</p>
+                        )}
+                        <p className="mt-1.5 text-base font-extrabold text-[#9E1B16]">
+                          {formatMoney(product.price, product.currency)}
+                        </p>
                       </div>
                       {!product.isAvailable ? (
-                        <span className="text-sm text-gray-400">Hết món</span>
+                        <span className="shrink-0 rounded-full bg-gray-100 px-2.5 py-1 text-xs font-medium text-gray-400">
+                          Hết món
+                        </span>
                       ) : !canAddToCart ? null : line ? (
-                        <div className="flex items-center gap-2">
-                          <QtyButton label="Giảm" onClick={() => changeQty(product, -1)}>-</QtyButton>
-                          <span className="w-6 text-center font-medium">{line.quantity}</span>
-                          <QtyButton label="Tăng" onClick={() => changeQty(product, 1)}>+</QtyButton>
+                        <div className="flex shrink-0 items-center gap-1.5">
+                          <QtyButton label="Giảm" onClick={() => changeQty(product, -1)}>
+                            <Minus className="h-4 w-4" />
+                          </QtyButton>
+                          <span className="w-6 text-center text-sm font-bold text-gray-900">{line.quantity}</span>
+                          <QtyButton label="Tăng" onClick={() => changeQty(product, 1)}>
+                            <Plus className="h-4 w-4" />
+                          </QtyButton>
                         </div>
                       ) : (
-                        <button className="rounded-lg bg-orange-500 px-4 py-2 text-sm text-white" type="button" onClick={() => changeQty(product, 1)}>
-                          Thêm
+                        <button
+                          className="inline-flex min-h-[40px] shrink-0 items-center gap-1 rounded-xl bg-[#9E1B16] px-3.5 py-2 text-xs font-bold text-white shadow-sm transition hover:bg-[#861612] active:scale-95"
+                          type="button"
+                          onClick={() => changeQty(product, 1)}
+                        >
+                          <Plus className="h-4 w-4" />
+                          <span>Thêm</span>
                         </button>
                       )}
                     </div>
@@ -381,8 +516,12 @@ export function CustomerMenu() {
           </section>
         ))}
 
-        {products.length === 0 && !error && (
-          <p className="py-12 text-center text-gray-500">Chưa có món. Thêm danh mục và món trong trang Admin.</p>
+        {displayedCategories.length === 0 && !error && (
+          <p className="rounded-2xl border border-dashed border-amber-200 bg-white py-12 text-center text-sm text-gray-500">
+            {products.length === 0
+              ? "Chưa có món. Thêm danh mục và món trong trang Admin."
+              : "Không tìm thấy món phù hợp."}
+          </p>
         )}
       </main>
 
@@ -433,9 +572,13 @@ export function CustomerMenu() {
                             </div>
                           </div>
                           <div className="flex shrink-0 items-center gap-1.5">
-                            <QtyButton label="Giảm" onClick={() => changeQty(line.product, -1)}>-</QtyButton>
+                            <QtyButton label="Giảm" onClick={() => changeQty(line.product, -1)}>
+                              <Minus className="h-4 w-4" />
+                            </QtyButton>
                             <span className="w-5 text-center text-sm font-semibold">{line.quantity}</span>
-                            <QtyButton label="Tăng" onClick={() => changeQty(line.product, 1)}>+</QtyButton>
+                            <QtyButton label="Tăng" onClick={() => changeQty(line.product, 1)}>
+                              <Plus className="h-4 w-4" />
+                            </QtyButton>
                           </div>
                         </div>
                         <input
@@ -466,27 +609,27 @@ export function CustomerMenu() {
               )}
 
               {/* Compact Always-Visible Bottom Bar */}
-              <div className="flex items-center justify-between gap-3 px-4 py-3">
+              <div className="flex items-center justify-between gap-3 px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
                 <button
                   className="flex min-w-0 items-center gap-2.5 text-left"
                   type="button"
                   onClick={() => setCartOpen((prev) => !prev)}
                 >
-                  <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-orange-100 text-orange-600">
+                  <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-amber-100 text-[#9E1B16]">
                     {cartOpen ? <ChevronDown className="h-5 w-5" /> : <ChevronUp className="h-5 w-5" />}
                   </span>
                   <div className="min-w-0">
                     <div className="flex items-center gap-1.5 text-xs font-medium text-gray-500">
                       <span>{count} món</span>
                       <span>·</span>
-                      <span className="font-semibold text-orange-600">{cartOpen ? "Thu gọn" : "Xem giỏ & ghi chú"}</span>
+                      <span className="font-semibold text-[#9E1B16]">{cartOpen ? "Thu gọn" : "Xem giỏ & ghi chú"}</span>
                     </div>
-                    <div className="truncate text-base font-bold text-orange-600">{totalLabel}</div>
+                    <div className="truncate text-base font-extrabold text-[#9E1B16]">{totalLabel}</div>
                   </div>
                 </button>
 
                 <button
-                  className="shrink-0 rounded-xl bg-orange-500 px-5 py-3 text-sm font-bold text-white shadow-sm transition hover:bg-orange-600 disabled:opacity-50"
+                  className="min-h-[44px] shrink-0 rounded-2xl bg-gradient-to-r from-[#9E1B16] to-red-700 px-5 py-3 text-sm font-bold text-white shadow-md transition hover:from-[#861612] hover:to-red-800 active:scale-95 disabled:opacity-50"
                   disabled={submitting || !canOrder}
                   type="button"
                   onClick={placeOrder}
@@ -506,9 +649,14 @@ export function CustomerMenu() {
   );
 }
 
-function QtyButton({ children, label, onClick }: { children: string; label: string; onClick: () => void }) {
+function QtyButton({ children, label, onClick }: { children: React.ReactNode; label: string; onClick: () => void }) {
   return (
-    <button aria-label={label} className="h-8 w-8 rounded-lg bg-orange-500 text-white" type="button" onClick={onClick}>
+    <button
+      aria-label={label}
+      className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#9E1B16] text-white shadow-sm transition hover:bg-[#861612] active:scale-95"
+      type="button"
+      onClick={onClick}
+    >
       {children}
     </button>
   );
@@ -516,13 +664,19 @@ function QtyButton({ children, label, onClick }: { children: string; label: stri
 
 function ProductThumb({ url, name }: { url?: string; name: string }) {
   const [failedUrl, setFailedUrl] = useState<string | null>(null);
-  if (!url || failedUrl === url) return null;
+  if (!url || failedUrl === url) {
+    return (
+      <div className="flex h-20 w-20 shrink-0 items-center justify-center rounded-xl bg-amber-50 text-amber-300">
+        <UtensilsCrossed className="h-7 w-7" />
+      </div>
+    );
+  }
   return (
     // External menu photos are arbitrary URLs, so a plain image is intentional.
     // eslint-disable-next-line @next/next/no-img-element
     <img
       alt={name}
-      className="h-16 w-16 shrink-0 rounded-lg object-cover"
+      className="h-20 w-20 shrink-0 rounded-xl border border-amber-900/10 object-cover"
       referrerPolicy="no-referrer"
       src={url}
       onError={() => setFailedUrl(url)}
