@@ -9,6 +9,8 @@ import {
   ChefHat,
   Clock,
   Flame,
+  LayoutGrid,
+  List,
   Megaphone,
   Volume2,
   VolumeX,
@@ -33,6 +35,7 @@ import type { Order, OrderItem, Product, Table } from "@/types";
 
 type KitchenFilter = "open" | "pending" | "preparing" | "ready" | "done_tables";
 type DoneScope = "today" | "all";
+type KitchenViewMode = "grid" | "list";
 
 const openStatusSet = new Set<Order["status"]>(["pending", "confirmed", "preparing", "ready"]);
 const SOUND_PREF_KEY = "himlam_kitchen_sound";
@@ -76,6 +79,7 @@ export function KitchenBoard() {
   const [products, setProducts] = useState<Product[]>([]);
   const [tables, setTables] = useState<Table[]>([]);
   const [filter, setFilter] = useState<KitchenFilter>("open");
+  const [viewMode, setViewMode] = useState<KitchenViewMode>("grid");
   const [doneScope, setDoneScope] = useState<DoneScope>("today");
   const [error, setError] = useState<string | null>(
     firebaseReady ? null : firebaseMessage({ code: "auth/invalid-api-key" }),
@@ -509,55 +513,84 @@ export function KitchenBoard() {
           </div>
         )}
 
-        {/* Quick Status Filter & Summary Pills */}
-        <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-gray-100 bg-white p-2 shadow-sm">
-          <FilterPill
-            active={filter === "open"}
-            colorClass="bg-blue-600 text-white shadow-sm"
-            count={counts.open}
-            icon={<ChefHat className="h-4 w-4" />}
-            label="Đang xử lý"
-            onClick={() => setFilter("open")}
-          />
-          <FilterPill
-            active={filter === "pending"}
-            colorClass="bg-amber-400 text-gray-950 shadow-sm"
-            count={counts.pending}
-            icon={<Bell className="h-4 w-4" />}
-            label="Chờ nhận"
-            pulse={counts.pending > 0}
-            onClick={() => setFilter("pending")}
-          />
-          <FilterPill
-            active={filter === "preparing"}
-            colorClass="bg-orange-500 text-white shadow-sm"
-            count={counts.preparing}
-            icon={<Flame className="h-4 w-4" />}
-            label="Đang làm"
-            onClick={() => setFilter("preparing")}
-          />
-          <FilterPill
-            active={filter === "ready"}
-            colorClass="bg-emerald-600 text-white shadow-sm"
-            count={counts.ready}
-            icon={<CheckCircle2 className="h-4 w-4" />}
-            label="Sẵn sàng"
-            onClick={() => setFilter("ready")}
-          />
-          <FilterPill
-            active={filter === "done_tables"}
-            colorClass="bg-violet-600 text-white shadow-sm"
-            count={completedStats.tableCount}
-            icon={<CheckCircle2 className="h-4 w-4" />}
-            label="Đã làm theo bàn"
-            onClick={() => setFilter("done_tables")}
-          />
+        {/* Quick Status Filter & View Mode Toggle */}
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-gray-100 bg-white p-2 shadow-sm">
+          <div className="flex flex-wrap items-center gap-2">
+            <FilterPill
+              active={filter === "open"}
+              colorClass="bg-blue-600 text-white shadow-sm"
+              count={counts.open}
+              icon={<ChefHat className="h-4 w-4" />}
+              label="Đang xử lý"
+              onClick={() => setFilter("open")}
+            />
+            <FilterPill
+              active={filter === "pending"}
+              colorClass="bg-amber-400 text-gray-950 shadow-sm"
+              count={counts.pending}
+              icon={<Bell className="h-4 w-4" />}
+              label="Chờ nhận"
+              pulse={counts.pending > 0}
+              onClick={() => setFilter("pending")}
+            />
+            <FilterPill
+              active={filter === "preparing"}
+              colorClass="bg-orange-500 text-white shadow-sm"
+              count={counts.preparing}
+              icon={<Flame className="h-4 w-4" />}
+              label="Đang làm"
+              onClick={() => setFilter("preparing")}
+            />
+            <FilterPill
+              active={filter === "ready"}
+              colorClass="bg-emerald-600 text-white shadow-sm"
+              count={counts.ready}
+              icon={<CheckCircle2 className="h-4 w-4" />}
+              label="Sẵn sàng"
+              onClick={() => setFilter("ready")}
+            />
+            <FilterPill
+              active={filter === "done_tables"}
+              colorClass="bg-violet-600 text-white shadow-sm"
+              count={completedStats.tableCount}
+              icon={<CheckCircle2 className="h-4 w-4" />}
+              label="Đã làm theo bàn"
+              onClick={() => setFilter("done_tables")}
+            />
+          </div>
+
+          <div className="flex shrink-0 rounded-xl bg-gray-100 p-1 text-xs font-semibold">
+            <button
+              className={
+                viewMode === "grid"
+                  ? "inline-flex items-center gap-1.5 rounded-lg bg-white px-2.5 py-1.5 text-blue-600 shadow-sm"
+                  : "inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-gray-600 hover:text-gray-900"
+              }
+              type="button"
+              onClick={() => setViewMode("grid")}
+            >
+              <LayoutGrid className="h-3.5 w-3.5" />
+              Thẻ
+            </button>
+            <button
+              className={
+                viewMode === "list"
+                  ? "inline-flex items-center gap-1.5 rounded-lg bg-white px-2.5 py-1.5 text-blue-600 shadow-sm"
+                  : "inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-gray-600 hover:text-gray-900"
+              }
+              type="button"
+              onClick={() => setViewMode("list")}
+            >
+              <List className="h-3.5 w-3.5" />
+              Danh sách
+            </button>
+          </div>
         </div>
 
-        {/* Active Orders Grid */}
+        {/* Active Orders Grid or List */}
         {filter !== "done_tables" && (
           <section>
-            <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+            <div className={viewMode === "grid" ? "grid gap-4 md:grid-cols-2 lg:grid-cols-3" : "space-y-3"}>
               {visibleOpenOrders.map((order) => {
                 const next = advanceOrder(order);
                 const theme = orderTheme(order.status);
@@ -573,6 +606,132 @@ export function KitchenBoard() {
                   normalizeTableKey(matchedTable.tableName) !== normalizeTableKey(order.tableNumber)
                     ? matchedTable.tableName
                     : null;
+
+                if (viewMode === "list") {
+                  return (
+                    <article
+                      className={`overflow-hidden rounded-2xl border border-l-4 bg-white p-4 shadow-sm transition hover:shadow-md ${theme.cardBorder} ${theme.leftBorder} ${
+                        isNewAlert ? "ring-2 ring-amber-400 ring-offset-2 ring-offset-gray-50" : ""
+                      }`}
+                      key={order.id}
+                    >
+                      <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+                        {/* Left: Table & Meta */}
+                        <div className="min-w-0 lg:w-56 lg:shrink-0">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <h2 className="text-base font-bold text-gray-900">Bàn {order.tableNumber}</h2>
+                            {distinctTableName && (
+                              <span className="text-xs font-medium text-gray-500">{distinctTableName}</span>
+                            )}
+                            {isNewAlert && (
+                              <span className="animate-pulse rounded-md bg-amber-400 px-1.5 py-0.5 text-[10px] font-extrabold text-gray-950">
+                                MỚI
+                              </span>
+                            )}
+                          </div>
+                          <div className="mt-1 flex flex-wrap items-center gap-2 text-xs">
+                            <span className={`rounded-md px-2 py-0.5 font-bold ${theme.badge}`}>
+                              {orderStatusLabel[order.status]}
+                            </span>
+                            <span className="text-gray-400">{order.orderCode}</span>
+                            <span
+                              className={`inline-flex items-center gap-1 ${
+                                isUrgent ? "font-bold text-red-600" : "text-gray-500"
+                              }`}
+                            >
+                              <Clock className="h-3 w-3" />
+                              {formatAge(order.createdAt, now) || "Vừa xong"}
+                            </span>
+                          </div>
+                          <div className="mt-2 flex items-center gap-2">
+                            <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-gray-100">
+                              <div className={`h-full transition-all ${theme.bar}`} style={{ width: `${progressPct}%` }} />
+                            </div>
+                            <span className="text-[11px] font-medium text-gray-500">
+                              {doneItems}/{activeItems.length}
+                            </span>
+                          </div>
+                        </div>
+
+                        {/* Middle: Tappable Dish Chips */}
+                        <div className="min-w-0 flex-1 space-y-1.5">
+                          {order.note && (
+                            <p className="rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-1.5 text-xs font-medium text-amber-900">
+                              Ghi chú: {order.note}
+                            </p>
+                          )}
+                          <div className="flex flex-wrap gap-2">
+                            {order.items.map((item, index) => {
+                              const itemStyle = itemTheme(item.status);
+                              const isDisabled =
+                                busyId === order.id || item.status === "cancelled" || item.status === "served";
+                              const nameJa = item.productNameJa ?? productNameJaMap.get(item.productId);
+                              return (
+                                <button
+                                  className={`inline-flex items-center gap-2 rounded-xl border px-3 py-1.5 text-left text-xs transition hover:brightness-[0.98] disabled:cursor-default disabled:opacity-75 ${itemStyle.row}`}
+                                  disabled={isDisabled}
+                                  key={`${item.productId}-${index}`}
+                                  title="Bấm để chuyển trạng thái món"
+                                  type="button"
+                                  onClick={() => {
+                                    const items = order.items.map((current, itemIndex) =>
+                                      itemIndex === index ? { ...current, status: nextItemStatus(current.status) } : current,
+                                    );
+                                    void run(order, items);
+                                  }}
+                                >
+                                  <span>
+                                    <span className={`font-semibold ${itemStyle.text}`}>
+                                      <strong className="mr-1">{item.quantity}×</strong>
+                                      {item.productName}
+                                    </span>
+                                    {nameJa && <span className="ml-1.5 text-[11px] text-amber-800/90">({nameJa})</span>}
+                                    {item.note && <span className="block text-[11px] text-amber-700">* {item.note}</span>}
+                                  </span>
+                                  <span className={`shrink-0 rounded px-1.5 py-0.5 text-[10px] font-bold ${itemStyle.badge}`}>
+                                    {itemStatusLabel[item.status]}
+                                  </span>
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </div>
+
+                        {/* Right: Actions */}
+                        <div className="flex shrink-0 items-center gap-2 lg:flex-col lg:items-stretch">
+                          {next && (
+                            <button
+                              className={`flex-1 rounded-xl px-4 py-2 text-xs font-bold shadow-sm transition hover:brightness-105 disabled:opacity-60 lg:flex-none ${theme.actionBtn}`}
+                              disabled={busyId === order.id}
+                              type="button"
+                              onClick={() => void run(order, next.items, next.status)}
+                            >
+                              {advanceLabel[order.status]}
+                            </button>
+                          )}
+                          <button
+                            aria-label="Hủy đơn"
+                            className="inline-flex items-center justify-center gap-1 rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs font-semibold text-red-600 transition hover:bg-red-100 disabled:opacity-60"
+                            disabled={busyId === order.id}
+                            title="Hủy đơn"
+                            type="button"
+                            onClick={() => {
+                              if (!window.confirm(`Hủy đơn ${order.orderCode} của Bàn ${order.tableNumber}?`)) return;
+                              void run(
+                                order,
+                                order.items.map((item) => ({ ...item, status: "cancelled" })),
+                                "cancelled",
+                              );
+                            }}
+                          >
+                            <XCircle className="h-3.5 w-3.5" />
+                            <span>Hủy</span>
+                          </button>
+                        </div>
+                      </div>
+                    </article>
+                  );
+                }
 
                 return (
                   <article
@@ -754,22 +913,28 @@ export function KitchenBoard() {
             </div>
 
             {completedStats.tables.length > 0 ? (
-              <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              <div className={viewMode === "grid" ? "mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3" : "mt-4 space-y-2.5"}>
                 {completedStats.tables.map((entry) => (
                   <div
-                    className="rounded-xl border border-violet-100 bg-violet-50/40 p-3.5"
+                    className={
+                      viewMode === "grid"
+                        ? "rounded-xl border border-violet-100 bg-violet-50/40 p-3.5"
+                        : "flex flex-col justify-between gap-2.5 rounded-xl border border-violet-100 bg-violet-50/40 p-3.5 sm:flex-row sm:items-center"
+                    }
                     key={entry.tableNumber}
                   >
-                    <div className="flex items-center justify-between gap-2">
-                      <h3 className="font-bold text-gray-900">Bàn {entry.tableNumber}</h3>
-                      <span className="rounded-full bg-emerald-100 px-2.5 py-0.5 text-xs font-semibold text-emerald-700">
-                        {entry.orderCount} đơn · {entry.totalDishes} món
-                      </span>
+                    <div className={viewMode === "list" ? "shrink-0 sm:w-44" : ""}>
+                      <div className="flex items-center justify-between gap-2">
+                        <h3 className="font-bold text-gray-900">Bàn {entry.tableNumber}</h3>
+                        <span className="rounded-full bg-emerald-100 px-2.5 py-0.5 text-xs font-semibold text-emerald-700">
+                          {entry.orderCount} đơn · {entry.totalDishes} món
+                        </span>
+                      </div>
+                      <p className="mt-1 text-[11px] text-gray-500">
+                        Xong gần nhất: {formatAge(entry.lastDoneAt, now) || "Vừa xong"}
+                      </p>
                     </div>
-                    <p className="mt-1 text-[11px] text-gray-500">
-                      Xong gần nhất: {formatAge(entry.lastDoneAt, now) || "Vừa xong"}
-                    </p>
-                    <div className="mt-2.5 flex flex-wrap gap-1.5">
+                    <div className={viewMode === "grid" ? "mt-2.5 flex flex-wrap gap-1.5" : "flex flex-1 flex-wrap gap-1.5"}>
                       {entry.dishList.map(([dishName, qty]) => (
                         <span
                           className="rounded-lg bg-white px-2 py-1 text-xs text-gray-700 ring-1 ring-gray-200/80"
@@ -852,6 +1017,7 @@ function orderTheme(status: Order["status"]) {
   if (status === "pending") {
     return {
       cardBorder: "border-amber-300",
+      leftBorder: "border-l-amber-400",
       headerBg: "bg-amber-50",
       badge: "bg-amber-400 text-gray-950",
       bar: "bg-amber-400",
@@ -861,6 +1027,7 @@ function orderTheme(status: Order["status"]) {
   if (status === "confirmed" || status === "preparing") {
     return {
       cardBorder: "border-orange-300",
+      leftBorder: "border-l-orange-500",
       headerBg: "bg-orange-50",
       badge: "bg-orange-500 text-white",
       bar: "bg-orange-500",
@@ -869,6 +1036,7 @@ function orderTheme(status: Order["status"]) {
   }
   return {
     cardBorder: "border-emerald-300",
+    leftBorder: "border-l-emerald-500",
     headerBg: "bg-emerald-50",
     badge: "bg-emerald-600 text-white",
     bar: "bg-emerald-500",
