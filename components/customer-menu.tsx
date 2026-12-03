@@ -15,7 +15,7 @@ import {
   updateDoc,
   where,
 } from "firebase/firestore";
-import { QrCode, ShieldCheck } from "lucide-react";
+import { ChevronDown, ChevronUp, QrCode, ShieldCheck, ShoppingBag } from "lucide-react";
 import { db, ensureFirebase, firebaseReady } from "@/lib/firebase";
 import { firebaseMessage } from "@/lib/firebase-error";
 import { bySortName, formatCurrencyTotals, formatMoney } from "@/lib/format";
@@ -38,6 +38,7 @@ export function CustomerMenu() {
   const [staffTables, setStaffTables] = useState<Table[]>([]);
   const [table, setTable] = useState<Table | null>(null);
   const [cart, setCart] = useState<CartLine[]>([]);
+  const [cartOpen, setCartOpen] = useState(false);
   const [note, setNote] = useState("");
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
@@ -225,6 +226,7 @@ export function CustomerMenu() {
       }
       setOrderCode(code);
       setCart([]);
+      setCartOpen(false);
       setNote("");
     } catch (submitError) {
       setError(firebaseMessage(submitError));
@@ -250,7 +252,15 @@ export function CustomerMenu() {
             </p>
           </div>
           {canAddToCart ? (
-            <div className="shrink-0 font-medium text-orange-600">Giỏ: {count}</div>
+            <button
+              className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-orange-50 px-3 py-1.5 text-sm font-semibold text-orange-600 transition hover:bg-orange-100 disabled:opacity-50"
+              disabled={count === 0}
+              type="button"
+              onClick={() => setCartOpen((prev) => !prev)}
+            >
+              <ShoppingBag className="h-4 w-4" />
+              <span>Giỏ: {count}</span>
+            </button>
           ) : (
             <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-amber-50 px-3 py-1 text-xs font-semibold text-amber-800 ring-1 ring-amber-200">
               <QrCode className="h-3.5 w-3.5" />
@@ -377,53 +387,120 @@ export function CustomerMenu() {
       </main>
 
       {canAddToCart && cart.length > 0 && (
-        <div className="fixed inset-x-0 bottom-0 border-t bg-white p-4 shadow-lg">
-          <div className="mx-auto max-w-2xl space-y-3">
-            {cart.map((line) => (
-              <div className="flex items-center gap-3 text-sm" key={line.product.id}>
-                <div className="flex-1">
-                  <div className="font-medium">{line.product.name}</div>
-                  {line.product.nameJa && <div className="text-sm text-amber-800/90">{line.product.nameJa}</div>}
-                  <input
-                    className="mt-1 w-full rounded-lg border border-gray-200 px-2 py-1 text-xs outline-none focus:border-orange-400"
-                    placeholder="Ghi chú món, ví dụ ít cay"
-                    value={line.note}
-                    onChange={(event) =>
-                      setCart((current) => current.map((item) => (item.product.id === line.product.id ? { ...item, note: event.target.value } : item)))
-                    }
-                  />
-                </div>
-                <span className="whitespace-nowrap text-gray-500">
-                  {line.quantity} × {formatMoney(line.product.price, line.product.currency)}
-                </span>
-              </div>
-            ))}
-            <input
-              className="w-full rounded-lg border border-gray-200 px-3 py-2 text-sm outline-none focus:border-orange-400"
-              placeholder="Ghi chú chung cho bếp"
-              value={note}
-              onChange={(event) => setNote(event.target.value)}
+        <>
+          {/* Backdrop when cart drawer is expanded */}
+          {cartOpen && (
+            <div
+              className="fixed inset-0 z-30 bg-black/40 backdrop-blur-[1px]"
+              onClick={() => setCartOpen(false)}
             />
-            <div className="flex items-center justify-between">
-              <div>
-                <div className="font-medium">{count} món</div>
-                <div className="font-bold text-orange-600">{totalLabel}</div>
+          )}
+
+          <div className="fixed inset-x-0 bottom-0 z-40 border-t border-gray-200 bg-white shadow-2xl">
+            <div className="mx-auto flex max-w-2xl flex-col">
+              {/* Expandable Scrollable Cart Details */}
+              {cartOpen && (
+                <div className="flex max-h-[65vh] flex-col border-b border-gray-100">
+                  <div className="flex items-center justify-between border-b border-gray-100 px-4 py-3">
+                    <div className="flex items-center gap-2 text-sm font-bold text-gray-900">
+                      <ShoppingBag className="h-4 w-4 text-orange-500" />
+                      <span>Giỏ hàng ({count} món)</span>
+                    </div>
+                    <button
+                      className="inline-flex items-center gap-1 rounded-lg bg-gray-100 px-2.5 py-1 text-xs font-semibold text-gray-600 hover:bg-gray-200"
+                      type="button"
+                      onClick={() => setCartOpen(false)}
+                    >
+                      <span>Thu gọn</span>
+                      <ChevronDown className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+
+                  <div className="flex-1 space-y-3 overflow-y-auto px-4 py-3">
+                    {cart.map((line) => (
+                      <div
+                        className="rounded-xl border border-gray-100 bg-gray-50/70 p-3 text-sm"
+                        key={line.product.id}
+                      >
+                        <div className="flex items-start justify-between gap-3">
+                          <div className="min-w-0 flex-1">
+                            <div className="font-semibold text-gray-900">{line.product.name}</div>
+                            {line.product.nameJa && (
+                              <div className="text-xs font-medium text-amber-800/90">{line.product.nameJa}</div>
+                            )}
+                            <div className="mt-0.5 text-xs text-gray-500">
+                              {line.quantity} × {formatMoney(line.product.price, line.product.currency)}
+                            </div>
+                          </div>
+                          <div className="flex shrink-0 items-center gap-1.5">
+                            <QtyButton label="Giảm" onClick={() => changeQty(line.product, -1)}>-</QtyButton>
+                            <span className="w-5 text-center text-sm font-semibold">{line.quantity}</span>
+                            <QtyButton label="Tăng" onClick={() => changeQty(line.product, 1)}>+</QtyButton>
+                          </div>
+                        </div>
+                        <input
+                          className="mt-2 w-full rounded-lg border border-gray-200 bg-white px-2.5 py-1.5 text-xs outline-none focus:border-orange-400"
+                          placeholder="Ghi chú món, ví dụ ít cay, không hành..."
+                          value={line.note}
+                          onChange={(event) =>
+                            setCart((current) =>
+                              current.map((item) =>
+                                item.product.id === line.product.id ? { ...item, note: event.target.value } : item,
+                              ),
+                            )
+                          }
+                        />
+                      </div>
+                    ))}
+                  </div>
+
+                  <div className="border-t border-gray-100 bg-gray-50/60 px-4 py-2.5">
+                    <input
+                      className="w-full rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm outline-none focus:border-orange-400"
+                      placeholder="Ghi chú chung cho bếp..."
+                      value={note}
+                      onChange={(event) => setNote(event.target.value)}
+                    />
+                  </div>
+                </div>
+              )}
+
+              {/* Compact Always-Visible Bottom Bar */}
+              <div className="flex items-center justify-between gap-3 px-4 py-3">
+                <button
+                  className="flex min-w-0 items-center gap-2.5 text-left"
+                  type="button"
+                  onClick={() => setCartOpen((prev) => !prev)}
+                >
+                  <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-orange-100 text-orange-600">
+                    {cartOpen ? <ChevronDown className="h-5 w-5" /> : <ChevronUp className="h-5 w-5" />}
+                  </span>
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-1.5 text-xs font-medium text-gray-500">
+                      <span>{count} món</span>
+                      <span>·</span>
+                      <span className="font-semibold text-orange-600">{cartOpen ? "Thu gọn" : "Xem giỏ & ghi chú"}</span>
+                    </div>
+                    <div className="truncate text-base font-bold text-orange-600">{totalLabel}</div>
+                  </div>
+                </button>
+
+                <button
+                  className="shrink-0 rounded-xl bg-orange-500 px-5 py-3 text-sm font-bold text-white shadow-sm transition hover:bg-orange-600 disabled:opacity-50"
+                  disabled={submitting || !canOrder}
+                  type="button"
+                  onClick={placeOrder}
+                >
+                  {submitting
+                    ? "Đang gửi..."
+                    : table
+                      ? `Gửi order · Bàn ${table.tableNumber}`
+                      : "Chọn bàn ở trên"}
+                </button>
               </div>
-              <button
-                className="rounded-xl bg-orange-500 px-6 py-3 font-medium text-white disabled:opacity-50"
-                disabled={submitting || !canOrder}
-                type="button"
-                onClick={placeOrder}
-              >
-                {submitting
-                  ? "Đang gửi..."
-                  : table
-                    ? `Gửi order · Bàn ${table.tableNumber}`
-                    : "Chọn bàn ở trên"}
-              </button>
             </div>
           </div>
-        </div>
+        </>
       )}
     </div>
   );
