@@ -21,7 +21,7 @@ const tabs: { id: Tab; label: string; icon: ComponentType<{ className?: string }
   { id: "overview", label: "Tổng quan", icon: LayoutDashboard, roles: ["owner", "admin", "cashier"] },
   { id: "reservations", label: "Đặt bàn", icon: CalendarClock, roles: ["owner", "admin", "cashier"] },
   { id: "menu", label: "Món", icon: UtensilsCrossed, roles: ["owner", "admin"] },
-  { id: "tables", label: "Bàn", icon: QrCode, roles: ["owner", "admin"] },
+  { id: "tables", label: "Bàn", icon: QrCode, roles: ["owner", "admin", "cashier"] },
   { id: "orders", label: "Đơn", icon: Receipt, roles: ["owner", "admin", "cashier"] },
   { id: "inventory", label: "Kho", icon: Boxes, roles: ["owner", "admin", "cashier"] },
   { id: "reports", label: "Báo cáo", icon: BarChart3, roles: ["owner", "admin", "cashier"] },

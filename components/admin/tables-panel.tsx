@@ -48,6 +48,7 @@ type TableViewMode = "grid" | "list";
 
 export function TablesPanel() {
   const profile = useSession((state) => state.profile);
+  const isAdmin = profile?.role === "owner" || profile?.role === "admin";
   const [tables, setTables] = useState<Table[]>([]);
   const [orders, setOrders] = useState<Order[]>([]);
   const [products, setProducts] = useState<Product[]>([]);
@@ -100,12 +101,14 @@ export function TablesPanel() {
       (snap) => {
         const data = snap.docs.map((docSnap) => ({ id: docSnap.id, ...docSnap.data() }) as Table);
         setTables(data.sort((a, b) => a.tableNumber.localeCompare(b.tableNumber, "vi", { numeric: true })));
-        for (const item of data) {
-          if (!item.qrToken) continue;
-          const signature = `${item.qrToken}|${item.tableNumber}|${item.tableName}|${item.isActive}`;
-          if (syncedQrRef.current.get(item.id) !== signature) {
-            syncedQrRef.current.set(item.id, signature);
-            void syncTableQr(item);
+        if (isAdmin) {
+          for (const item of data) {
+            if (!item.qrToken) continue;
+            const signature = `${item.qrToken}|${item.tableNumber}|${item.tableName}|${item.isActive}`;
+            if (syncedQrRef.current.get(item.id) !== signature) {
+              syncedQrRef.current.set(item.id, signature);
+              void syncTableQr(item);
+            }
           }
         }
       },
@@ -127,7 +130,7 @@ export function TablesPanel() {
       unsubOrders();
       unsubProducts();
     };
-  }, []);
+  }, [isAdmin]);
 
   const productCurrencyMap = useMemo(() => {
     const map = new Map<string, Currency>();
@@ -339,37 +342,39 @@ export function TablesPanel() {
         </div>
       </div>
 
-      {/* Add Table Form */}
-      <section className="rounded-2xl border border-gray-100 bg-white p-4 shadow-sm">
-        <div className="mb-3 flex items-center gap-2 text-sm font-semibold text-gray-800">
-          <Plus className="h-4 w-4 text-orange-500" />
-          Thêm bàn mới
-        </div>
-        <form className="grid gap-3 sm:grid-cols-[1fr_1fr_auto]" onSubmit={saveTable}>
-          <label className="text-sm text-gray-700">
-            Số bàn
-            <input className={inputClass} placeholder="Ví dụ: 1, 2, A1" {...form.register("tableNumber")} />
-            {form.formState.errors.tableNumber && (
-              <span className="mt-1 block text-xs text-red-600">{form.formState.errors.tableNumber.message}</span>
-            )}
-          </label>
-          <label className="text-sm text-gray-700">
-            Tên bàn / Khu vực
-            <input className={inputClass} placeholder="Ví dụ: Bàn cửa sổ, Tầng 2" {...form.register("tableName")} />
-            {form.formState.errors.tableName && (
-              <span className="mt-1 block text-xs text-red-600">{form.formState.errors.tableName.message}</span>
-            )}
-          </label>
-          <button
-            className={`${primaryButtonClass} inline-flex items-center justify-center gap-1.5 self-end`}
-            disabled={form.formState.isSubmitting}
-            type="submit"
-          >
-            <Plus className="h-4 w-4" />
-            Tạo bàn
-          </button>
-        </form>
-      </section>
+      {/* Add Table Form (Admin & Owner only) */}
+      {isAdmin && (
+        <section className="rounded-2xl border border-gray-100 bg-white p-4 shadow-sm">
+          <div className="mb-3 flex items-center gap-2 text-sm font-semibold text-gray-800">
+            <Plus className="h-4 w-4 text-orange-500" />
+            Thêm bàn mới
+          </div>
+          <form className="grid gap-3 sm:grid-cols-[1fr_1fr_auto]" onSubmit={saveTable}>
+            <label className="text-sm text-gray-700">
+              Số bàn
+              <input className={inputClass} placeholder="Ví dụ: 1, 2, A1" {...form.register("tableNumber")} />
+              {form.formState.errors.tableNumber && (
+                <span className="mt-1 block text-xs text-red-600">{form.formState.errors.tableNumber.message}</span>
+              )}
+            </label>
+            <label className="text-sm text-gray-700">
+              Tên bàn / Khu vực
+              <input className={inputClass} placeholder="Ví dụ: Bàn cửa sổ, Tầng 2" {...form.register("tableName")} />
+              {form.formState.errors.tableName && (
+                <span className="mt-1 block text-xs text-red-600">{form.formState.errors.tableName.message}</span>
+              )}
+            </label>
+            <button
+              className={`${primaryButtonClass} inline-flex items-center justify-center gap-1.5 self-end`}
+              disabled={form.formState.isSubmitting}
+              type="submit"
+            >
+              <Plus className="h-4 w-4" />
+              Tạo bàn
+            </button>
+          </form>
+        </section>
+      )}
 
       {/* Filter, View Switcher & Bulk QR Download Bar */}
       <div className="flex flex-col gap-3 rounded-2xl border border-gray-100 bg-white p-3.5 shadow-sm lg:flex-row lg:items-center lg:justify-between">
@@ -584,58 +589,62 @@ export function TablesPanel() {
                     {copied === table.id ? <Check className="h-3.5 w-3.5 text-emerald-600" /> : <Copy className="h-3.5 w-3.5" />}
                     {copied === table.id ? "Đã chép" : "Link"}
                   </button>
-                  <button
-                    className="rounded-lg bg-gray-100 p-1.5 text-gray-700 transition hover:bg-gray-200"
-                    title="Đổi QR mới"
-                    type="button"
-                    onClick={async () => {
-                      try {
-                        ensureFirebase();
-                        const nextToken = crypto.randomUUID();
-                        await updateDoc(doc(db, "tables", table.id), { qrToken: nextToken });
-                        await syncTableQr({ ...table, qrToken: nextToken });
-                        await removeTableQr(table.qrToken);
-                      } catch (updateError) {
-                        setError(firebaseMessage(updateError));
-                      }
-                    }}
-                  >
-                    <RefreshCw className="h-3.5 w-3.5" />
-                  </button>
-                  <button
-                    className="rounded-lg bg-gray-100 p-1.5 text-gray-700 transition hover:bg-gray-200"
-                    title={table.isActive ? "Khóa bàn" : "Mở bàn"}
-                    type="button"
-                    onClick={async () => {
-                      try {
-                        ensureFirebase();
-                        const nextActive = !table.isActive;
-                        await updateDoc(doc(db, "tables", table.id), { isActive: nextActive });
-                        await syncTableQr({ ...table, isActive: nextActive });
-                      } catch (updateError) {
-                        setError(firebaseMessage(updateError));
-                      }
-                    }}
-                  >
-                    {table.isActive ? <Lock className="h-3.5 w-3.5" /> : <Unlock className="h-3.5 w-3.5" />}
-                  </button>
-                  <button
-                    className="rounded-lg bg-red-50 p-1.5 text-red-600 transition hover:bg-red-100"
-                    title="Xóa bàn"
-                    type="button"
-                    onClick={async () => {
-                      if (!window.confirm(`Xóa bàn ${table.tableNumber}? QR cũ sẽ không dùng được.`)) return;
-                      try {
-                        ensureFirebase();
-                        await deleteDoc(doc(db, "tables", table.id));
-                        await removeTableQr(table.qrToken);
-                      } catch (deleteError) {
-                        setError(firebaseMessage(deleteError));
-                      }
-                    }}
-                  >
-                    <Trash2 className="h-3.5 w-3.5" />
-                  </button>
+                  {isAdmin && (
+                    <>
+                      <button
+                        className="rounded-lg bg-gray-100 p-1.5 text-gray-700 transition hover:bg-gray-200"
+                        title="Đổi QR mới"
+                        type="button"
+                        onClick={async () => {
+                          try {
+                            ensureFirebase();
+                            const nextToken = crypto.randomUUID();
+                            await updateDoc(doc(db, "tables", table.id), { qrToken: nextToken });
+                            await syncTableQr({ ...table, qrToken: nextToken });
+                            await removeTableQr(table.qrToken);
+                          } catch (updateError) {
+                            setError(firebaseMessage(updateError));
+                          }
+                        }}
+                      >
+                        <RefreshCw className="h-3.5 w-3.5" />
+                      </button>
+                      <button
+                        className="rounded-lg bg-gray-100 p-1.5 text-gray-700 transition hover:bg-gray-200"
+                        title={table.isActive ? "Khóa bàn" : "Mở bàn"}
+                        type="button"
+                        onClick={async () => {
+                          try {
+                            ensureFirebase();
+                            const nextActive = !table.isActive;
+                            await updateDoc(doc(db, "tables", table.id), { isActive: nextActive });
+                            await syncTableQr({ ...table, isActive: nextActive });
+                          } catch (updateError) {
+                            setError(firebaseMessage(updateError));
+                          }
+                        }}
+                      >
+                        {table.isActive ? <Lock className="h-3.5 w-3.5" /> : <Unlock className="h-3.5 w-3.5" />}
+                      </button>
+                      <button
+                        className="rounded-lg bg-red-50 p-1.5 text-red-600 transition hover:bg-red-100"
+                        title="Xóa bàn"
+                        type="button"
+                        onClick={async () => {
+                          if (!window.confirm(`Xóa bàn ${table.tableNumber}? QR cũ sẽ không dùng được.`)) return;
+                          try {
+                            ensureFirebase();
+                            await deleteDoc(doc(db, "tables", table.id));
+                            await removeTableQr(table.qrToken);
+                          } catch (deleteError) {
+                            setError(firebaseMessage(deleteError));
+                          }
+                        }}
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    </>
+                  )}
                 </div>
               </article>
             );
@@ -726,58 +735,62 @@ export function TablesPanel() {
                         {copied === table.id ? <Check className="h-3.5 w-3.5 text-emerald-600" /> : <Copy className="h-3.5 w-3.5" />}
                         {copied === table.id ? "Đã chép" : "Link QR"}
                       </button>
-                      <button
-                        className="inline-flex items-center gap-1 rounded-lg bg-gray-100 px-2.5 py-1.5 text-xs font-medium text-gray-700 transition hover:bg-gray-200"
-                        type="button"
-                        onClick={async () => {
-                          try {
-                            ensureFirebase();
-                            const nextToken = crypto.randomUUID();
-                            await updateDoc(doc(db, "tables", table.id), { qrToken: nextToken });
-                            await syncTableQr({ ...table, qrToken: nextToken });
-                            await removeTableQr(table.qrToken);
-                          } catch (updateError) {
-                            setError(firebaseMessage(updateError));
-                          }
-                        }}
-                      >
-                        <RefreshCw className="h-3.5 w-3.5" />
-                        Đổi QR
-                      </button>
-                      <button
-                        className="inline-flex items-center gap-1 rounded-lg bg-gray-100 px-2.5 py-1.5 text-xs font-medium text-gray-700 transition hover:bg-gray-200"
-                        type="button"
-                        onClick={async () => {
-                          try {
-                            ensureFirebase();
-                            const nextActive = !table.isActive;
-                            await updateDoc(doc(db, "tables", table.id), { isActive: nextActive });
-                            await syncTableQr({ ...table, isActive: nextActive });
-                          } catch (updateError) {
-                            setError(firebaseMessage(updateError));
-                          }
-                        }}
-                      >
-                        {table.isActive ? <Lock className="h-3.5 w-3.5" /> : <Unlock className="h-3.5 w-3.5" />}
-                        {table.isActive ? "Khóa" : "Mở"}
-                      </button>
-                      <button
-                        className="inline-flex items-center gap-1 rounded-lg bg-red-50 px-2.5 py-1.5 text-xs font-medium text-red-600 transition hover:bg-red-100"
-                        type="button"
-                        onClick={async () => {
-                          if (!window.confirm(`Xóa bàn ${table.tableNumber}? QR cũ sẽ không dùng được.`)) return;
-                          try {
-                            ensureFirebase();
-                            await deleteDoc(doc(db, "tables", table.id));
-                            await removeTableQr(table.qrToken);
-                          } catch (deleteError) {
-                            setError(firebaseMessage(deleteError));
-                          }
-                        }}
-                      >
-                        <Trash2 className="h-3.5 w-3.5" />
-                        Xóa
-                      </button>
+                      {isAdmin && (
+                        <>
+                          <button
+                            className="inline-flex items-center gap-1 rounded-lg bg-gray-100 px-2.5 py-1.5 text-xs font-medium text-gray-700 transition hover:bg-gray-200"
+                            type="button"
+                            onClick={async () => {
+                              try {
+                                ensureFirebase();
+                                const nextToken = crypto.randomUUID();
+                                await updateDoc(doc(db, "tables", table.id), { qrToken: nextToken });
+                                await syncTableQr({ ...table, qrToken: nextToken });
+                                await removeTableQr(table.qrToken);
+                              } catch (updateError) {
+                                setError(firebaseMessage(updateError));
+                              }
+                            }}
+                          >
+                            <RefreshCw className="h-3.5 w-3.5" />
+                            Đổi QR
+                          </button>
+                          <button
+                            className="inline-flex items-center gap-1 rounded-lg bg-gray-100 px-2.5 py-1.5 text-xs font-medium text-gray-700 transition hover:bg-gray-200"
+                            type="button"
+                            onClick={async () => {
+                              try {
+                                ensureFirebase();
+                                const nextActive = !table.isActive;
+                                await updateDoc(doc(db, "tables", table.id), { isActive: nextActive });
+                                await syncTableQr({ ...table, isActive: nextActive });
+                              } catch (updateError) {
+                                setError(firebaseMessage(updateError));
+                              }
+                            }}
+                          >
+                            {table.isActive ? <Lock className="h-3.5 w-3.5" /> : <Unlock className="h-3.5 w-3.5" />}
+                            {table.isActive ? "Khóa" : "Mở"}
+                          </button>
+                          <button
+                            className="inline-flex items-center gap-1 rounded-lg bg-red-50 px-2.5 py-1.5 text-xs font-medium text-red-600 transition hover:bg-red-100"
+                            type="button"
+                            onClick={async () => {
+                              if (!window.confirm(`Xóa bàn ${table.tableNumber}? QR cũ sẽ không dùng được.`)) return;
+                              try {
+                                ensureFirebase();
+                                await deleteDoc(doc(db, "tables", table.id));
+                                await removeTableQr(table.qrToken);
+                              } catch (deleteError) {
+                                setError(firebaseMessage(deleteError));
+                              }
+                            }}
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                            Xóa
+                          </button>
+                        </>
+                      )}
                     </div>
                   </div>
                 </div>

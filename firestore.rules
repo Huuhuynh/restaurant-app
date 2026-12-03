@@ -58,20 +58,20 @@ service cloud.firestore {
       allow create, delete: if isOwnerOrAdmin();
       allow update: if isOwnerOrAdmin()
         || (
+          isStaff()
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'currentOrderId'])
+          && request.resource.data.status in ['available', 'occupied', 'waiting_payment']
+        )
+        || (
           request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'currentOrderId'])
           && request.resource.data.status == 'occupied'
           && resource.data.isActive == true
-          && (
-            isStaff()
-            || (
-              request.resource.data.currentOrderId is string
-              && request.resource.data.currentOrderId.size() > 0
-              && request.resource.data.currentOrderId.size() <= 128
-              && exists(/databases/$(database)/documents/orders/$(request.resource.data.currentOrderId))
-              && get(/databases/$(database)/documents/orders/$(request.resource.data.currentOrderId)).data.tableId == id
-              && get(/databases/$(database)/documents/orders/$(request.resource.data.currentOrderId)).data.tableToken == resource.data.qrToken
-            )
-          )
+          && request.resource.data.currentOrderId is string
+          && request.resource.data.currentOrderId.size() > 0
+          && request.resource.data.currentOrderId.size() <= 128
+          && exists(/databases/$(database)/documents/orders/$(request.resource.data.currentOrderId))
+          && get(/databases/$(database)/documents/orders/$(request.resource.data.currentOrderId)).data.tableId == id
+          && get(/databases/$(database)/documents/orders/$(request.resource.data.currentOrderId)).data.tableToken == resource.data.qrToken
         );
     }
 
