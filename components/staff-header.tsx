@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { signOut } from "firebase/auth";
-import { ChefHat, Home, LogOut, ShieldCheck, UtensilsCrossed } from "lucide-react";
+import { ChefHat, Home, LogOut, ShieldCheck, UtensilsCrossed, Wallet } from "lucide-react";
 import { auth } from "@/lib/firebase";
 import { useSession } from "@/lib/session";
 
@@ -58,8 +58,8 @@ export function StaffHeader({
           )}
           {profile && profile.role !== "kitchen" && (
             <Link className={linkClass(pathname.startsWith("/admin"))} href="/admin">
-              <ShieldCheck className="h-4 w-4" />
-              <span>Admin</span>
+              {profile.role === "cashier" ? <Wallet className="h-4 w-4" /> : <ShieldCheck className="h-4 w-4" />}
+              <span>{profile.role === "cashier" ? "Thu ngân" : "Admin"}</span>
             </Link>
           )}
           {profile && profile.role !== "cashier" && (

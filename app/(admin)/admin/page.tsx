@@ -12,6 +12,7 @@ import { TablesPanel } from "@/components/admin/tables-panel";
 import { UsersPanel } from "@/components/admin/users-panel";
 import { ADMIN_ROLES, RequireAuth } from "@/components/require-auth";
 import { StaffHeader } from "@/components/staff-header";
+import { roleLabel } from "@/lib/labels";
 import { useSession } from "@/lib/session";
 import type { User } from "@/types";
 
@@ -44,7 +45,7 @@ function AdminHome() {
 
   return (
     <div className="min-h-screen bg-gray-50">
-      <StaffHeader subtitle="Quản lý quán" title="Him Lam Restaurants - ベトナム料理" />
+      <StaffHeader subtitle={profile ? roleLabel[profile.role] : "Quản lý"} title="Him Lam Restaurants - ベトナム料理" />
       <main className="mx-auto max-w-6xl p-4">
         <nav
           aria-label="Điều hướng quản trị"

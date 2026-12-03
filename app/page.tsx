@@ -18,6 +18,7 @@ import {
   QrCode,
   ShieldCheck,
   UtensilsCrossed,
+  Wallet,
 } from "lucide-react";
 import { auth, db, firebaseReady } from "@/lib/firebase";
 import { bySortName, formatMoney } from "@/lib/format";
@@ -84,8 +85,8 @@ export default function Home() {
                     className="inline-flex items-center gap-1.5 rounded-xl bg-blue-50 px-3 py-1.5 text-xs font-semibold text-blue-700 transition hover:bg-blue-100 sm:text-sm"
                     href="/admin"
                   >
-                    <ShieldCheck className="h-4 w-4" />
-                    <span>Admin</span>
+                    {profile.role === "cashier" ? <Wallet className="h-4 w-4" /> : <ShieldCheck className="h-4 w-4" />}
+                    <span>{profile.role === "cashier" ? "Thu ngân" : "Admin"}</span>
                   </Link>
                 )}
                 <button
@@ -300,11 +301,15 @@ export default function Home() {
                   href="/admin"
                 >
                   <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-blue-600 text-white">
-                    <ShieldCheck className="h-5 w-5" />
+                    {profile.role === "cashier" ? <Wallet className="h-5 w-5" /> : <ShieldCheck className="h-5 w-5" />}
                   </span>
                   <div>
-                    <div className="font-bold text-gray-900">Quản lý Admin</div>
-                    <div className="text-xs text-gray-500">Tổng quan, món, bàn, đơn</div>
+                    <div className="font-bold text-gray-900">
+                      {profile.role === "cashier" ? "Quầy Thu ngân" : "Quản lý Admin"}
+                    </div>
+                    <div className="text-xs text-gray-500">
+                      {profile.role === "cashier" ? "Tổng quan, bàn, đơn, kho, báo cáo" : "Tổng quan, món, bàn, đơn"}
+                    </div>
                   </div>
                 </Link>
               )}
