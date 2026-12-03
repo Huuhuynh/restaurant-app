@@ -10,12 +10,14 @@ import {
   getDoc,
   getDocs,
   limit,
+  onSnapshot,
   query,
   serverTimestamp,
   updateDoc,
   where,
 } from "firebase/firestore";
 import {
+  AlertTriangle,
   CheckCircle2,
   ChevronDown,
   ChevronUp,
@@ -26,14 +28,15 @@ import {
   ShieldCheck,
   ShoppingBag,
   UtensilsCrossed,
+  X,
 } from "lucide-react";
 import { db, ensureFirebase, firebaseReady } from "@/lib/firebase";
 import { firebaseMessage } from "@/lib/firebase-error";
 import { bySortName, formatCurrencyTotals, formatMoney } from "@/lib/format";
-import { roleLabel } from "@/lib/labels";
+import { orderStatusLabel, roleLabel } from "@/lib/labels";
 import { createOrderCode } from "@/lib/orders";
 import { useSession } from "@/lib/session";
-import type { Category, Currency, OrderItem, Product, Table } from "@/types";
+import type { Category, Currency, Order, OrderItem, Product, Table } from "@/types";
 
 type CartLine = { product: Product; quantity: number; note: string };
 
@@ -58,6 +61,15 @@ export function CustomerMenu() {
   const [error, setError] = useState<string | null>(null);
   const [tableError, setTableError] = useState<string | null>(null);
   const [orderCode, setOrderCode] = useState<string | null>(null);
+  const [trackedOrderId, setTrackedOrderId] = useState<string | null>(() => {
+    if (typeof window === "undefined") return null;
+    try {
+      return window.sessionStorage.getItem(`himlam_order_${token || "staff"}`);
+    } catch {
+      return null;
+    }
+  });
+  const [trackedOrder, setTrackedOrder] = useState<Order | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -163,6 +175,24 @@ export function CustomerMenu() {
     };
   }, [isStaff, preselectedTableId, token]);
 
+  useEffect(() => {
+    if (!firebaseReady || !trackedOrderId) return;
+    const unsub = onSnapshot(
+      doc(db, "orders", trackedOrderId),
+      (snap) => {
+        if (!snap.exists()) {
+          setTrackedOrder(null);
+          return;
+        }
+        setTrackedOrder({ id: snap.id, ...snap.data() } as Order);
+      },
+      () => {
+        // Ignore if Firestore rules for customer `get` on orders are not published yet.
+      },
+    );
+    return () => unsub();
+  }, [trackedOrderId]);
+
   const visibleCategories = useMemo(
     () => categories.filter((category) => category.isActive && products.some((product) => product.categoryId === category.id)),
     [categories, products],
@@ -238,6 +268,12 @@ export function CustomerMenu() {
         // Order is already saved; table status will still reflect active orders in Admin.
       }
       setOrderCode(code);
+      setTrackedOrderId(orderRef.id);
+      try {
+        window.sessionStorage.setItem(`himlam_order_${token || "staff"}`, orderRef.id);
+      } catch {
+        // Ignore storage errors
+      }
       setCart([]);
       setCartOpen(false);
       setNote("");
@@ -435,20 +471,36 @@ export function CustomerMenu() {
           </div>
         )}
 
-        {orderCode && (
-          <div className="flex items-start gap-3 rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3.5 text-sm text-emerald-900 shadow-sm">
-            <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-emerald-600" />
-            <div className="flex-1">
-              Đã gửi order <strong>{orderCode}</strong>! Bếp sẽ chế biến trong ít phút.
-              <button
-                className="ml-2 font-bold text-emerald-700 underline"
-                type="button"
-                onClick={() => setOrderCode(null)}
-              >
-                Đặt thêm món
-              </button>
+        {trackedOrder ? (
+          <CustomerOrderStatusCard
+            order={trackedOrder}
+            onDismiss={() => {
+              setTrackedOrder(null);
+              setTrackedOrderId(null);
+              setOrderCode(null);
+              try {
+                window.sessionStorage.removeItem(`himlam_order_${token || "staff"}`);
+              } catch {
+                // Ignore
+              }
+            }}
+          />
+        ) : (
+          orderCode && (
+            <div className="flex items-start gap-3 rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3.5 text-sm text-emerald-900 shadow-sm">
+              <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-emerald-600" />
+              <div className="flex-1">
+                Đã gửi order <strong>{orderCode}</strong>! Bếp sẽ chế biến trong ít phút.
+                <button
+                  className="ml-2 font-bold text-emerald-700 underline"
+                  type="button"
+                  onClick={() => setOrderCode(null)}
+                >
+                  Đặt thêm món
+                </button>
+              </div>
             </div>
-          </div>
+          )
         )}
 
         {displayedCategories.map((category) => (
@@ -646,6 +698,105 @@ export function CustomerMenu() {
         </>
       )}
     </div>
+  );
+}
+
+function CustomerOrderStatusCard({ order, onDismiss }: { order: Order; onDismiss: () => void }) {
+  const cancelledItems = order.items.filter((item) => item.status === "cancelled");
+  const activeItems = order.items.filter((item) => item.status !== "cancelled");
+  const currentTotal = formatCurrencyTotals(
+    activeItems.map((item) => ({
+      amount: Number.isFinite(item.totalPrice) ? item.totalPrice : item.unitPrice * item.quantity,
+      currency: item.currency ?? order.currency,
+    })),
+    order.currency,
+  );
+  const isOrderCancelled = order.status === "cancelled";
+
+  return (
+    <section
+      className={`overflow-hidden rounded-2xl border bg-white shadow-sm ${
+        isOrderCancelled || cancelledItems.length > 0 ? "border-red-300" : "border-emerald-200"
+      }`}
+    >
+      <div
+        className={`flex items-center justify-between gap-2 px-4 py-3 ${
+          isOrderCancelled
+            ? "bg-red-50 text-red-900"
+            : cancelledItems.length > 0
+              ? "bg-amber-50 text-amber-950"
+              : "bg-emerald-50 text-emerald-900"
+        }`}
+      >
+        <div className="flex items-center gap-2 text-sm font-bold">
+          {isOrderCancelled || cancelledItems.length > 0 ? (
+            <AlertTriangle className="h-4 w-4 shrink-0 text-red-600" />
+          ) : (
+            <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600" />
+          )}
+          <span>
+            Đơn {order.orderCode} · {orderStatusLabel[order.status]}
+          </span>
+        </div>
+        <button
+          aria-label="Đóng thông báo đơn"
+          className="rounded-lg p-1 text-gray-500 hover:bg-black/5"
+          type="button"
+          onClick={onDismiss}
+        >
+          <X className="h-4 w-4" />
+        </button>
+      </div>
+
+      <div className="space-y-2.5 p-4 text-sm">
+        {isOrderCancelled ? (
+          <p className="rounded-xl bg-red-50 px-3 py-2 text-xs font-semibold text-red-700">
+            Đơn hàng này đã bị bếp hủy (hết nguyên liệu). Quý khách vui lòng chọn món khác nhé!
+          </p>
+        ) : cancelledItems.length > 0 ? (
+          <p className="rounded-xl bg-red-50 px-3 py-2 text-xs font-semibold text-red-700">
+            Bếp đã hủy {cancelledItems.length} món do hết nguyên liệu:{" "}
+            <strong>{cancelledItems.map((item) => item.productName).join(", ")}</strong>. Tiền món đã được trừ khỏi hóa đơn.
+          </p>
+        ) : null}
+
+        <div className="divide-y divide-gray-100 rounded-xl border border-gray-100 bg-gray-50/70 px-3">
+          {order.items.map((item, idx) => {
+            const isCancelled = item.status === "cancelled";
+            return (
+              <div className="flex items-center justify-between gap-2 py-2 text-xs sm:text-sm" key={`${item.productId}-${idx}`}>
+                <div className="min-w-0 flex-1">
+                  <div className={isCancelled ? "text-gray-400 line-through" : "font-medium text-gray-900"}>
+                    {item.quantity}× {item.productName}
+                  </div>
+                  {item.productNameJa && (
+                    <div className={`text-xs ${isCancelled ? "text-gray-400 line-through" : "text-amber-800/80"}`}>
+                      {item.productNameJa}
+                    </div>
+                  )}
+                </div>
+                {isCancelled ? (
+                  <span className="shrink-0 rounded-full bg-red-100 px-2 py-0.5 text-[11px] font-bold text-red-700">
+                    Bếp đã hủy
+                  </span>
+                ) : (
+                  <span className="shrink-0 font-semibold text-gray-800">
+                    {formatMoney(item.totalPrice, item.currency ?? order.currency)}
+                  </span>
+                )}
+              </div>
+            );
+          })}
+        </div>
+
+        {!isOrderCancelled && (
+          <div className="flex items-center justify-between pt-1 text-sm">
+            <span className="text-gray-500">Tổng tiền hiện tại</span>
+            <span className="text-base font-extrabold text-[#9E1B16]">{currentTotal}</span>
+          </div>
+        )}
+      </div>
+    </section>
   );
 }
 

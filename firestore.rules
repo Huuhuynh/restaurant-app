@@ -76,7 +76,8 @@ service cloud.firestore {
     }
 
     match /orders/{id} {
-      allow read: if isStaff();
+      allow get: if true;
+      allow list: if isStaff();
       allow create: if request.resource.data.keys().hasOnly([
           'orderCode', 'tableId', 'tableNumber', 'tableToken', 'status',
           'items', 'subtotal', 'totalAmount', 'currency', 'paymentStatus',

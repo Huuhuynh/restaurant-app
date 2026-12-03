@@ -29,7 +29,7 @@ import {
   unlockKitchenAudio,
   warmUpSpeechVoices,
 } from "@/lib/kitchen-alert";
-import { advanceLabel, itemStatusLabel, orderStatusLabel } from "@/lib/labels";
+import { advanceLabel, orderStatusLabel } from "@/lib/labels";
 import { advanceOrder, deriveOrderStatus, saveOrderState } from "@/lib/orders";
 import type { Order, OrderItem, Product, Table } from "@/types";
 
@@ -599,8 +599,7 @@ export function KitchenBoard() {
                         <th className="px-4 py-3">Bàn / Mã đơn</th>
                         <th className="px-4 py-3">Trạng thái</th>
                         <th className="px-4 py-3">Thời gian</th>
-                        <th className="px-4 py-3">Món ăn (bấm để đổi trạng thái)</th>
-                        <th className="px-4 py-3">Tiến độ</th>
+                        <th className="px-4 py-3">Món ăn</th>
                         <th className="px-4 py-3 text-right">Thao tác</th>
                       </tr>
                     </thead>
@@ -608,11 +607,6 @@ export function KitchenBoard() {
                       {visibleOpenOrders.map((order) => {
                         const next = advanceOrder(order);
                         const theme = orderTheme(order.status);
-                        const activeItems = order.items.filter((item) => item.status !== "cancelled");
-                        const doneItems = activeItems.filter(
-                          (item) => item.status === "ready" || item.status === "served",
-                        ).length;
-                        const progressPct = activeItems.length > 0 ? Math.round((doneItems / activeItems.length) * 100) : 0;
                         const ageMins = ageMinutes(order.createdAt, now);
                         const isUrgent = ageMins >= 15 && order.status !== "ready";
                         const isNewAlert = highlightedOrderIds.has(order.id);
@@ -666,72 +660,47 @@ export function KitchenBoard() {
                               )}
                               <div className="flex flex-wrap gap-1.5">
                                 {order.items.map((item, index) => {
-                                  const itemStyle = itemTheme(item.status);
-                                  const canToggle =
-                                    busyId !== order.id && item.status !== "cancelled" && item.status !== "served";
+                                  const isCancelled = item.status === "cancelled";
                                   const nameJa = item.productNameJa ?? productNameJaMap.get(item.productId);
                                   return (
                                     <div
-                                      className={`inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-xs ${itemStyle.row}`}
+                                      className={`inline-flex items-center gap-2 rounded-lg border px-2.5 py-1.5 text-xs ${
+                                        isCancelled
+                                          ? "border-red-100 bg-red-50/50 text-gray-400"
+                                          : "border-gray-200 bg-gray-50/70 text-gray-900"
+                                      }`}
                                       key={`${item.productId}-${index}`}
                                     >
-                                      <button
-                                        className="inline-flex items-center gap-1.5 text-left transition hover:opacity-80 disabled:cursor-default disabled:opacity-75"
-                                        disabled={!canToggle}
-                                        title="Bấm để chuyển trạng thái món"
-                                        type="button"
-                                        onClick={() => {
-                                          const items = order.items.map((current, itemIndex) =>
-                                            itemIndex === index
-                                              ? { ...current, status: nextItemStatus(current.status) }
-                                              : current,
-                                          );
-                                          void run(order, items);
-                                        }}
-                                      >
-                                        <span>
-                                          <span className={`font-semibold ${itemStyle.text}`}>
-                                            <strong className="mr-1">{item.quantity}×</strong>
-                                            {item.productName}
-                                          </span>
-                                          {nameJa && <span className="ml-1 text-[11px] text-amber-800/90">({nameJa})</span>}
-                                          {item.note && (
-                                            <span className="block text-[11px] text-amber-700">* {item.note}</span>
-                                          )}
+                                      <span>
+                                        <span className={`font-semibold ${isCancelled ? "line-through" : ""}`}>
+                                          <strong className="mr-1">{item.quantity}×</strong>
+                                          {item.productName}
                                         </span>
-                                        <span
-                                          className={`shrink-0 rounded px-1.5 py-0.5 text-[10px] font-bold ${itemStyle.badge}`}
-                                        >
-                                          {itemStatusLabel[item.status]}
+                                        {nameJa && <span className="ml-1 text-[11px] text-amber-800/90">({nameJa})</span>}
+                                        {item.note && (
+                                          <span className="block text-[11px] text-amber-700">* {item.note}</span>
+                                        )}
+                                      </span>
+                                      {isCancelled ? (
+                                        <span className="shrink-0 rounded bg-red-100 px-1.5 py-0.5 text-[10px] font-bold text-red-600">
+                                          Đã hủy
                                         </span>
-                                      </button>
-                                      {canToggle && (
+                                      ) : (
                                         <button
                                           aria-label={`Hủy món ${item.productName}`}
-                                          className="ml-0.5 inline-flex items-center gap-0.5 rounded bg-red-100 px-1.5 py-0.5 text-[10px] font-bold text-red-700 transition hover:bg-red-200"
+                                          className="inline-flex shrink-0 items-center gap-0.5 rounded bg-red-50 px-1.5 py-0.5 text-[10px] font-bold text-red-600 ring-1 ring-red-200 transition hover:bg-red-100 disabled:opacity-50"
+                                          disabled={busyId === order.id}
                                           title="Hủy món này (hết nguyên liệu)"
                                           type="button"
                                           onClick={() => cancelDish(order, index)}
                                         >
                                           <X className="h-3 w-3" />
-                                          Hủy
+                                          Hủy món
                                         </button>
                                       )}
                                     </div>
                                   );
                                 })}
-                              </div>
-                            </td>
-
-                            <td className="px-4 py-3 align-top whitespace-nowrap">
-                              <div className="text-xs font-semibold text-gray-700">
-                                {doneItems}/{activeItems.length} món
-                              </div>
-                              <div className="mt-1.5 h-1.5 w-20 overflow-hidden rounded-full bg-gray-100">
-                                <div
-                                  className={`h-full transition-all ${theme.bar}`}
-                                  style={{ width: `${progressPct}%` }}
-                                />
                               </div>
                             </td>
 
@@ -778,9 +747,9 @@ export function KitchenBoard() {
                 {visibleOpenOrders.map((order) => {
                   const next = advanceOrder(order);
                   const theme = orderTheme(order.status);
-                  const activeItems = order.items.filter((item) => item.status !== "cancelled");
-                  const doneItems = activeItems.filter((item) => item.status === "ready" || item.status === "served").length;
-                  const progressPct = activeItems.length > 0 ? Math.round((doneItems / activeItems.length) * 100) : 0;
+                  const activeCount = order.items
+                    .filter((item) => item.status !== "cancelled")
+                    .reduce((sum, item) => sum + item.quantity, 0);
                   const ageMins = ageMinutes(order.createdAt, now);
                   const isUrgent = ageMins >= 15 && order.status !== "ready";
                   const isNewAlert = highlightedOrderIds.has(order.id);
@@ -825,19 +794,12 @@ export function KitchenBoard() {
                             {formatAge(order.createdAt, now) || "Vừa xong"}
                           </span>
                           <span className="text-gray-300">·</span>
-                          <span className="font-medium text-gray-600">
-                            {doneItems}/{activeItems.length} món xong
-                          </span>
+                          <span className="font-medium text-gray-600">{activeCount} món</span>
                         </div>
                       </div>
                       <span className={`shrink-0 rounded-lg px-2.5 py-1 text-xs font-bold ${theme.badge}`}>
                         {orderStatusLabel[order.status]}
                       </span>
-                    </div>
-
-                    {/* Progress bar */}
-                    <div className="h-1.5 w-full bg-gray-100">
-                      <div className={`h-full transition-all ${theme.bar}`} style={{ width: `${progressPct}%` }} />
                     </div>
 
                     <div className="flex flex-1 flex-col p-4">
@@ -847,56 +809,51 @@ export function KitchenBoard() {
                         </p>
                       )}
 
-                      {/* Dish items - tap to advance or cancel single dish */}
+                      {/* Dish items - display dish with Hủy món button */}
                       <div className="flex-1 space-y-2">
                         {order.items.map((item, index) => {
-                          const itemStyle = itemTheme(item.status);
-                          const canToggle =
-                            busyId !== order.id && item.status !== "cancelled" && item.status !== "served";
+                          const isCancelled = item.status === "cancelled";
                           const nameJa = item.productNameJa ?? productNameJaMap.get(item.productId);
                           return (
                             <div
-                              className={`flex items-center justify-between gap-2 rounded-xl border px-3 py-2.5 text-sm ${itemStyle.row}`}
+                              className={`flex items-center justify-between gap-2 rounded-xl border px-3 py-2.5 text-sm ${
+                                isCancelled
+                                  ? "border-red-100 bg-red-50/40"
+                                  : "border-gray-200 bg-gray-50/70"
+                              }`}
                               key={`${item.productId}-${index}`}
                             >
-                              <button
-                                className="flex min-w-0 flex-1 items-center justify-between gap-2 text-left transition hover:opacity-80 disabled:cursor-default disabled:opacity-75"
-                                disabled={!canToggle}
-                                title="Bấm để chuyển trạng thái món"
-                                type="button"
-                                onClick={() => {
-                                  const items = order.items.map((current, itemIndex) =>
-                                    itemIndex === index ? { ...current, status: nextItemStatus(current.status) } : current,
-                                  );
-                                  void run(order, items);
-                                }}
-                              >
-                                <span className="min-w-0 flex-1">
-                                  <span className={`font-semibold ${itemStyle.text}`}>
-                                    <span className="mr-1.5 inline-block rounded bg-white px-1.5 py-0.5 text-xs font-bold text-gray-800 ring-1 ring-gray-200">
-                                      {item.quantity}×
-                                    </span>
-                                    {item.productName}
+                              <div className="min-w-0 flex-1">
+                                <div className={`font-semibold ${isCancelled ? "text-gray-400 line-through" : "text-gray-900"}`}>
+                                  <span className="mr-1.5 inline-block rounded bg-white px-1.5 py-0.5 text-xs font-bold text-gray-800 ring-1 ring-gray-200">
+                                    {item.quantity}×
                                   </span>
-                                  {nameJa && <span className="mt-0.5 block text-sm font-medium text-amber-800/90">{nameJa}</span>}
-                                  {item.note ? (
-                                    <span className="mt-1 block text-xs text-amber-700">Ghi chú: {item.note}</span>
-                                  ) : null}
+                                  {item.productName}
+                                </div>
+                                {nameJa && (
+                                  <div className={`mt-0.5 text-sm font-medium ${isCancelled ? "text-gray-400 line-through" : "text-amber-800/90"}`}>
+                                    {nameJa}
+                                  </div>
+                                )}
+                                {item.note ? (
+                                  <div className="mt-1 text-xs text-amber-700">Ghi chú: {item.note}</div>
+                                ) : null}
+                              </div>
+                              {isCancelled ? (
+                                <span className="shrink-0 rounded-md bg-red-100 px-2 py-1 text-xs font-semibold text-red-600">
+                                  Đã hủy
                                 </span>
-                                <span className={`shrink-0 rounded-md px-2 py-0.5 text-xs font-semibold ${itemStyle.badge}`}>
-                                  {itemStatusLabel[item.status]}
-                                </span>
-                              </button>
-                              {canToggle && (
+                              ) : (
                                 <button
                                   aria-label={`Hủy món ${item.productName}`}
-                                  className="inline-flex shrink-0 items-center gap-0.5 rounded-lg border border-red-200 bg-red-50 px-2 py-1 text-xs font-semibold text-red-600 transition hover:bg-red-100"
+                                  className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-red-200 bg-red-50 px-2.5 py-1.5 text-xs font-semibold text-red-600 transition hover:bg-red-100 disabled:opacity-50"
+                                  disabled={busyId === order.id}
                                   title="Hủy món này (hết nguyên liệu)"
                                   type="button"
                                   onClick={() => cancelDish(order, index)}
                                 >
                                   <X className="h-3.5 w-3.5" />
-                                  <span>Hủy</span>
+                                  <span>Hủy món</span>
                                 </button>
                               )}
                             </div>
@@ -1114,12 +1071,6 @@ function FilterPill({
   );
 }
 
-function nextItemStatus(status: OrderItem["status"]): OrderItem["status"] {
-  if (status === "pending") return "preparing";
-  if (status === "preparing" || status === "ready") return "served";
-  return status;
-}
-
 function ageMinutes(value: { toDate?: () => Date; seconds?: number } | null | undefined, now: number) {
   let ms: number | null = null;
   if (value && typeof value.toDate === "function") ms = value.toDate().getTime();
@@ -1135,62 +1086,14 @@ function orderTheme(status: Order["status"]) {
       leftBorder: "border-l-amber-400",
       headerBg: "bg-amber-50",
       badge: "bg-amber-400 text-gray-950",
-      bar: "bg-amber-400",
       actionBtn: "bg-blue-600 text-white",
     };
   }
-  if (status === "confirmed" || status === "preparing") {
-    return {
-      cardBorder: "border-orange-300",
-      leftBorder: "border-l-orange-500",
-      headerBg: "bg-orange-50",
-      badge: "bg-orange-500 text-white",
-      bar: "bg-orange-500",
-      actionBtn: "bg-emerald-600 text-white",
-    };
-  }
   return {
-    cardBorder: "border-emerald-300",
-    leftBorder: "border-l-emerald-500",
-    headerBg: "bg-emerald-50",
-    badge: "bg-emerald-600 text-white",
-    bar: "bg-emerald-500",
+    cardBorder: "border-orange-300",
+    leftBorder: "border-l-orange-500",
+    headerBg: "bg-orange-50",
+    badge: "bg-orange-500 text-white",
     actionBtn: "bg-emerald-600 text-white",
-  };
-}
-
-function itemTheme(status: OrderItem["status"]) {
-  if (status === "pending") {
-    return {
-      row: "border-amber-200 bg-amber-50/50",
-      text: "text-gray-900",
-      badge: "bg-amber-100 text-amber-800",
-    };
-  }
-  if (status === "preparing") {
-    return {
-      row: "border-orange-200 bg-orange-50/60",
-      text: "text-gray-900",
-      badge: "bg-orange-100 text-orange-800",
-    };
-  }
-  if (status === "ready") {
-    return {
-      row: "border-emerald-200 bg-emerald-50/60",
-      text: "text-emerald-950",
-      badge: "bg-emerald-100 text-emerald-700",
-    };
-  }
-  if (status === "served") {
-    return {
-      row: "border-gray-200 bg-gray-50",
-      text: "text-gray-400 line-through",
-      badge: "bg-emerald-50 text-emerald-600",
-    };
-  }
-  return {
-    row: "border-red-100 bg-red-50/40",
-    text: "text-gray-400 line-through",
-    badge: "bg-red-100 text-red-600",
   };
 }
