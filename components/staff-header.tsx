@@ -24,27 +24,51 @@ export function StaffHeader({
   const linkClass = (active: boolean) => {
     if (dark) {
       return active
-        ? "inline-flex items-center gap-1.5 rounded-xl bg-white/15 px-3 py-1.5 text-sm font-semibold text-white"
-        : "inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-sm font-medium text-gray-300 transition hover:bg-white/10 hover:text-white";
+        ? "inline-flex items-center gap-1.5 rounded-xl bg-amber-400 px-3 py-1.5 text-sm font-bold text-gray-950 shadow-sm"
+        : "inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-sm font-medium text-gray-200 transition hover:bg-white/10 hover:text-white";
     }
     return active
-      ? "inline-flex items-center gap-1.5 rounded-xl bg-orange-50 px-3 py-1.5 text-sm font-semibold text-orange-600"
-      : "inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-sm font-medium text-gray-600 transition hover:bg-gray-100 hover:text-gray-900";
+      ? "inline-flex items-center gap-1.5 rounded-xl bg-[#F8D54B] px-3 py-1.5 text-sm font-bold text-[#7A130F] shadow-sm"
+      : "inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-sm font-medium text-amber-50/90 transition hover:bg-white/15 hover:text-white";
   };
 
   return (
     <header
       className={
         dark
-          ? "sticky top-0 z-20 border-b border-gray-800 bg-gray-900/95 px-4 py-3 text-white backdrop-blur"
-          : "sticky top-0 z-20 border-b border-gray-100 bg-white/95 px-4 py-3 backdrop-blur"
+          ? "sticky top-0 z-20 border-b-2 border-amber-400/70 bg-gradient-to-r from-gray-950 via-slate-900 to-gray-950 px-4 py-3 text-white shadow-lg"
+          : "sticky top-0 z-20 border-b-2 border-[#F8D54B] bg-gradient-to-r from-[#8F1914] via-[#A62019] to-[#7A130F] px-4 py-3 text-white shadow-md"
       }
     >
       <div className="mx-auto flex max-w-6xl items-center justify-between gap-3">
-        <div className="min-w-0">
-          <h1 className={`truncate text-lg font-bold sm:text-xl ${dark ? "text-white" : "text-gray-900"}`}>{title}</h1>
-          {subtitle && <p className={`truncate text-xs sm:text-sm ${dark ? "text-gray-400" : "text-gray-500"}`}>{subtitle}</p>}
+        <div className="flex min-w-0 items-center gap-3">
+          <span
+            className={
+              dark
+                ? "flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-amber-400 text-gray-950 shadow-sm"
+                : "flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#F8D54B] text-[#8F1914] shadow-sm"
+            }
+          >
+            <UtensilsCrossed className="h-5 w-5" />
+          </span>
+          <div className="min-w-0">
+            <h1 className="truncate text-base font-extrabold tracking-tight text-white sm:text-lg">{title}</h1>
+            {subtitle && (
+              <p className="mt-0.5 flex items-center gap-1.5 truncate text-xs text-amber-100/90">
+                <span
+                  className={
+                    dark
+                      ? "inline-block rounded-full bg-white/10 px-2 py-0.5 text-[11px] font-semibold text-amber-300"
+                      : "inline-block rounded-full bg-black/20 px-2 py-0.5 text-[11px] font-semibold text-[#F8D54B]"
+                  }
+                >
+                  {subtitle}
+                </span>
+              </p>
+            )}
+          </div>
         </div>
+
         <div className="flex shrink-0 items-center gap-1">
           <Link className={linkClass(pathname === "/")} href="/">
             <Home className="h-4 w-4" />
@@ -69,11 +93,7 @@ export function StaffHeader({
             </Link>
           )}
           <button
-            className={
-              dark
-                ? "inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-sm font-medium text-gray-300 transition hover:bg-red-500/20 hover:text-red-300"
-                : "inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-sm font-medium text-gray-600 transition hover:bg-red-50 hover:text-red-600"
-            }
+            className="inline-flex items-center gap-1.5 rounded-xl bg-black/20 px-3 py-1.5 text-sm font-medium text-amber-50 transition hover:bg-black/35 hover:text-white"
             type="button"
             onClick={async () => {
               await signOut(auth);
