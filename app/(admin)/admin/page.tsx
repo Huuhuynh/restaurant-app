@@ -79,9 +79,10 @@ function AdminHome() {
         {current === "inventory" && <InventoryPanel />}
         {current === "reports" && <ReportsPanel />}
         {current === "users" && <UsersPanel />}
-        <p className="mt-8 text-xs leading-5 text-gray-400">
-          Quản lý nhân viên mới trực tiếp tại tab Nhân viên. Nhớ Publish lại file firestore.rules sau khi thay đổi quyền.
-        </p>
+        <footer className="mt-8 border-t border-gray-200/80 pt-4 text-center text-xs leading-5 text-gray-500">
+          <p className="font-semibold text-gray-700">Him Lam Restaurants - ベトナム料理</p>
+          <p>〒532-0026 大阪府大阪市淀川区塚本2丁目28-14 · TEL: 070-8947-6868</p>
+        </footer>
       </main>
     </div>
   );
