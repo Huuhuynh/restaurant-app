@@ -421,24 +421,24 @@ export function KitchenBoard() {
   };
 
   return (
-    <div className="min-h-screen bg-gray-950 text-white">
+    <div className="min-h-screen bg-gray-50 text-gray-900">
       <StaffHeader
         subtitle={`Bếp · ${counts.open} đơn đang xử lý · ${completedStats.orderCount} đơn đã xong (${completedStats.tableCount} bàn)`}
         title="Him Lam Restaurants - ベトナム料理"
-        tone="dark"
+        tone="light"
       />
 
       <main className="mx-auto max-w-6xl space-y-5 p-4">
-        {error && <p className="rounded-xl bg-red-500/20 px-4 py-3 text-sm text-red-200">{error}</p>}
+        {error && <p className="rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700">{error}</p>}
 
         {/* Kitchen Sound & Voice Alert Controls */}
-        <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-gray-800 bg-gray-900/90 px-3.5 py-2.5">
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-gray-100 bg-white px-3.5 py-2.5 shadow-sm">
           <div className="flex flex-wrap items-center gap-2">
             <button
               className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-semibold transition ${
                 soundEnabled
-                  ? "bg-emerald-500/20 text-emerald-300 ring-1 ring-emerald-500/40 hover:bg-emerald-500/30"
-                  : "bg-gray-800 text-gray-400 hover:bg-gray-700"
+                  ? "bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200 hover:bg-emerald-100"
+                  : "bg-gray-100 text-gray-500 hover:bg-gray-200"
               }`}
               type="button"
               onClick={() => void handleToggleSound()}
@@ -450,8 +450,8 @@ export function KitchenBoard() {
             <button
               className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-semibold transition disabled:cursor-not-allowed disabled:opacity-50 ${
                 voiceEnabled && speechSupported
-                  ? "bg-sky-500/20 text-sky-300 ring-1 ring-sky-500/40 hover:bg-sky-500/30"
-                  : "bg-gray-800 text-gray-400 hover:bg-gray-700"
+                  ? "bg-sky-50 text-sky-700 ring-1 ring-sky-200 hover:bg-sky-100"
+                  : "bg-gray-100 text-gray-500 hover:bg-gray-200"
               }`}
               disabled={!speechSupported}
               title={speechSupported ? "Bật hoặc tắt đọc tên bàn khi có đơn mới" : "Trình duyệt không hỗ trợ đọc giọng nói"}
@@ -466,41 +466,41 @@ export function KitchenBoard() {
 
             {soundEnabled && !audioUnlocked && (
               <button
-                className="inline-flex items-center gap-1.5 rounded-xl bg-amber-400/20 px-3 py-1.5 text-xs font-semibold text-amber-200 ring-1 ring-amber-400/40 transition hover:bg-amber-400/30"
+                className="inline-flex items-center gap-1.5 rounded-xl bg-amber-50 px-3 py-1.5 text-xs font-semibold text-amber-800 ring-1 ring-amber-200 transition hover:bg-amber-100"
                 type="button"
                 onClick={() => void handleEnableAndTestAlert()}
               >
-                <BellRing className="h-3.5 w-3.5 animate-bounce" />
+                <BellRing className="h-3.5 w-3.5 animate-bounce text-amber-600" />
                 <span>Bấm vào đây để kích hoạt âm thanh</span>
               </button>
             )}
           </div>
 
           <button
-            className="inline-flex items-center gap-1.5 rounded-xl bg-gray-800 px-3 py-1.5 text-xs font-semibold text-gray-200 transition hover:bg-gray-700"
+            className="inline-flex items-center gap-1.5 rounded-xl bg-gray-100 px-3 py-1.5 text-xs font-semibold text-gray-700 transition hover:bg-gray-200"
             type="button"
             onClick={() => void handleEnableAndTestAlert()}
           >
-            <BellRing className="h-3.5 w-3.5 text-yellow-400" />
+            <BellRing className="h-3.5 w-3.5 text-amber-500" />
             <span>Thử chuông</span>
           </button>
         </div>
 
         {/* Live Incoming Order Toast Banner */}
         {recentAlert && (
-          <div className="flex items-center justify-between gap-3 rounded-2xl border border-yellow-400/50 bg-yellow-400/15 px-4 py-3 text-yellow-100 shadow-lg">
+          <div className="flex items-center justify-between gap-3 rounded-2xl border border-amber-300 bg-amber-50 px-4 py-3 text-amber-950 shadow-sm">
             <div className="flex items-center gap-3">
-              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-yellow-400 text-black">
+              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-amber-400 text-gray-900">
                 <BellRing className="h-5 w-5 animate-bounce" />
               </span>
               <div>
-                <p className="text-sm font-bold text-yellow-200">{recentAlert.title}</p>
-                <p className="text-xs text-yellow-100/80">{recentAlert.detail}</p>
+                <p className="text-sm font-bold text-amber-900">{recentAlert.title}</p>
+                <p className="text-xs text-amber-800/90">{recentAlert.detail}</p>
               </div>
             </div>
             <button
               aria-label="Đóng thông báo"
-              className="rounded-lg p-1.5 text-yellow-200/80 transition hover:bg-yellow-400/20 hover:text-white"
+              className="rounded-lg p-1.5 text-amber-700 transition hover:bg-amber-200/60"
               type="button"
               onClick={() => setRecentAlert(null)}
             >
@@ -510,10 +510,10 @@ export function KitchenBoard() {
         )}
 
         {/* Quick Status Filter & Summary Pills */}
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-gray-100 bg-white p-2 shadow-sm">
           <FilterPill
             active={filter === "open"}
-            colorClass="bg-white text-gray-900"
+            colorClass="bg-blue-600 text-white shadow-sm"
             count={counts.open}
             icon={<ChefHat className="h-4 w-4" />}
             label="Đang xử lý"
@@ -521,7 +521,7 @@ export function KitchenBoard() {
           />
           <FilterPill
             active={filter === "pending"}
-            colorClass="bg-yellow-400 text-black"
+            colorClass="bg-amber-400 text-gray-950 shadow-sm"
             count={counts.pending}
             icon={<Bell className="h-4 w-4" />}
             label="Chờ nhận"
@@ -530,7 +530,7 @@ export function KitchenBoard() {
           />
           <FilterPill
             active={filter === "preparing"}
-            colorClass="bg-orange-400 text-black"
+            colorClass="bg-orange-500 text-white shadow-sm"
             count={counts.preparing}
             icon={<Flame className="h-4 w-4" />}
             label="Đang làm"
@@ -538,7 +538,7 @@ export function KitchenBoard() {
           />
           <FilterPill
             active={filter === "ready"}
-            colorClass="bg-emerald-400 text-black"
+            colorClass="bg-emerald-600 text-white shadow-sm"
             count={counts.ready}
             icon={<CheckCircle2 className="h-4 w-4" />}
             label="Sẵn sàng"
@@ -546,7 +546,7 @@ export function KitchenBoard() {
           />
           <FilterPill
             active={filter === "done_tables"}
-            colorClass="bg-violet-400 text-black"
+            colorClass="bg-violet-600 text-white shadow-sm"
             count={completedStats.tableCount}
             icon={<CheckCircle2 className="h-4 w-4" />}
             label="Đã làm theo bàn"
@@ -576,8 +576,8 @@ export function KitchenBoard() {
 
                 return (
                   <article
-                    className={`flex flex-col overflow-hidden rounded-2xl border-2 bg-gray-900 shadow-lg transition ${theme.cardBorder} ${
-                      isNewAlert ? "ring-2 ring-yellow-300 ring-offset-2 ring-offset-gray-950" : ""
+                    className={`flex flex-col overflow-hidden rounded-2xl border-2 bg-white shadow-sm transition hover:shadow-md ${theme.cardBorder} ${
+                      isNewAlert ? "ring-2 ring-amber-400 ring-offset-2 ring-offset-gray-50" : ""
                     }`}
                     key={order.id}
                   >
@@ -585,30 +585,30 @@ export function KitchenBoard() {
                     <div className={`flex items-start justify-between gap-3 px-4 py-3 ${theme.headerBg}`}>
                       <div>
                         <div className="flex flex-wrap items-center gap-2">
-                          <h2 className="text-lg font-bold text-white">Bàn {order.tableNumber}</h2>
+                          <h2 className="text-lg font-bold text-gray-900">Bàn {order.tableNumber}</h2>
                           {distinctTableName && (
-                            <span className="text-xs font-medium text-gray-300">{distinctTableName}</span>
+                            <span className="text-xs font-medium text-gray-600">{distinctTableName}</span>
                           )}
                           {isNewAlert && (
-                            <span className="animate-pulse rounded-md bg-yellow-400 px-1.5 py-0.5 text-[10px] font-extrabold text-black">
+                            <span className="animate-pulse rounded-md bg-amber-400 px-1.5 py-0.5 text-[10px] font-extrabold text-gray-950">
                               MỚI
                             </span>
                           )}
-                          <span className="rounded-md bg-black/30 px-1.5 py-0.5 text-[11px] text-gray-300">
+                          <span className="rounded-md bg-white/80 px-1.5 py-0.5 text-[11px] font-medium text-gray-600 ring-1 ring-gray-200/80">
                             {order.orderCode}
                           </span>
                         </div>
                         <div className="mt-1 flex items-center gap-2 text-xs">
                           <span
                             className={`inline-flex items-center gap-1 ${
-                              isUrgent ? "font-semibold text-red-400" : "text-gray-300"
+                              isUrgent ? "font-bold text-red-600" : "text-gray-600"
                             }`}
                           >
                             <Clock className="h-3.5 w-3.5" />
                             {formatAge(order.createdAt, now) || "Vừa xong"}
                           </span>
-                          <span className="text-gray-500">·</span>
-                          <span className="text-gray-300">
+                          <span className="text-gray-300">·</span>
+                          <span className="font-medium text-gray-600">
                             {doneItems}/{activeItems.length} món xong
                           </span>
                         </div>
@@ -619,13 +619,13 @@ export function KitchenBoard() {
                     </div>
 
                     {/* Progress bar */}
-                    <div className="h-1 w-full bg-gray-800">
+                    <div className="h-1.5 w-full bg-gray-100">
                       <div className={`h-full transition-all ${theme.bar}`} style={{ width: `${progressPct}%` }} />
                     </div>
 
                     <div className="flex flex-1 flex-col p-4">
                       {order.note && (
-                        <p className="mb-3 rounded-lg border border-amber-400/30 bg-amber-400/10 px-3 py-2 text-xs text-amber-200">
+                        <p className="mb-3 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-medium text-amber-900">
                           Ghi chú: {order.note}
                         </p>
                       )}
@@ -638,7 +638,7 @@ export function KitchenBoard() {
                           const nameJa = item.productNameJa ?? productNameJaMap.get(item.productId);
                           return (
                             <button
-                              className={`flex w-full items-center justify-between gap-3 rounded-xl border px-3 py-2.5 text-left text-sm transition hover:brightness-110 disabled:cursor-default disabled:opacity-70 ${itemStyle.row}`}
+                              className={`flex w-full items-center justify-between gap-3 rounded-xl border px-3 py-2.5 text-left text-sm transition hover:brightness-[0.98] disabled:cursor-default disabled:opacity-75 ${itemStyle.row}`}
                               disabled={isDisabled}
                               key={`${item.productId}-${index}`}
                               title="Bấm để chuyển trạng thái món"
@@ -651,15 +651,15 @@ export function KitchenBoard() {
                               }}
                             >
                               <span className="min-w-0 flex-1">
-                                <span className={`font-medium ${itemStyle.text}`}>
-                                  <span className="mr-1.5 inline-block rounded bg-white/10 px-1.5 py-0.5 text-xs font-bold">
+                                <span className={`font-semibold ${itemStyle.text}`}>
+                                  <span className="mr-1.5 inline-block rounded bg-white px-1.5 py-0.5 text-xs font-bold text-gray-800 ring-1 ring-gray-200">
                                     {item.quantity}×
                                   </span>
                                   {item.productName}
                                 </span>
-                                {nameJa && <span className="mt-0.5 block text-sm font-medium text-amber-200/90">{nameJa}</span>}
+                                {nameJa && <span className="mt-0.5 block text-sm font-medium text-amber-800/90">{nameJa}</span>}
                                 {item.note ? (
-                                  <span className="mt-1 block text-xs text-amber-300/90">Ghi chú: {item.note}</span>
+                                  <span className="mt-1 block text-xs text-amber-700">Ghi chú: {item.note}</span>
                                 ) : null}
                               </span>
                               <span className={`shrink-0 rounded-md px-2 py-0.5 text-xs font-semibold ${itemStyle.badge}`}>
@@ -674,7 +674,7 @@ export function KitchenBoard() {
                       <div className="mt-4 flex gap-2">
                         {next && (
                           <button
-                            className={`flex-1 rounded-xl py-2.5 text-sm font-bold transition hover:brightness-110 disabled:opacity-60 ${theme.actionBtn}`}
+                            className={`flex-1 rounded-xl py-2.5 text-sm font-bold shadow-sm transition hover:brightness-105 disabled:opacity-60 ${theme.actionBtn}`}
                             disabled={busyId === order.id}
                             type="button"
                             onClick={() => void run(order, next.items, next.status)}
@@ -684,7 +684,7 @@ export function KitchenBoard() {
                         )}
                         <button
                           aria-label="Hủy đơn"
-                          className="inline-flex items-center justify-center rounded-xl border border-red-500/30 bg-red-500/10 px-3 py-2.5 text-sm text-red-300 transition hover:bg-red-500/20 disabled:opacity-60"
+                          className="inline-flex items-center justify-center rounded-xl border border-red-200 bg-red-50 px-3 py-2.5 text-sm text-red-600 transition hover:bg-red-100 disabled:opacity-60"
                           disabled={busyId === order.id}
                           title="Hủy đơn"
                           type="button"
@@ -707,7 +707,7 @@ export function KitchenBoard() {
             </div>
 
             {visibleOpenOrders.length === 0 && !error && (
-              <div className="rounded-2xl border border-dashed border-gray-800 py-16 text-center text-gray-500">
+              <div className="rounded-2xl border border-dashed border-gray-200 bg-white py-16 text-center text-sm text-gray-500">
                 Không có đơn nào ở trạng thái này.
               </div>
             )}
@@ -716,23 +716,23 @@ export function KitchenBoard() {
 
         {/* Completed Statistics by Table */}
         {(filter === "done_tables" || filter === "open") && (
-          <section className="rounded-2xl border border-gray-800 bg-gray-900 p-4">
-            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-gray-800 pb-3">
+          <section className="rounded-2xl border border-gray-100 bg-white p-5 shadow-sm">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-gray-100 pb-3">
               <div>
-                <h2 className="flex items-center gap-2 text-base font-bold text-white">
-                  <CheckCircle2 className="h-5 w-5 text-violet-400" />
+                <h2 className="flex items-center gap-2 text-base font-bold text-gray-900">
+                  <CheckCircle2 className="h-5 w-5 text-violet-600" />
                   Thống kê theo bàn đã làm xong
                 </h2>
-                <p className="mt-0.5 text-xs text-gray-400">
+                <p className="mt-0.5 text-xs text-gray-500">
                   {completedStats.tableCount} bàn · {completedStats.orderCount} đơn hoàn tất · {completedStats.totalDishes} món đã làm
                 </p>
               </div>
-              <div className="flex gap-2 text-xs">
+              <div className="flex gap-1.5 rounded-xl bg-gray-100 p-1 text-xs">
                 <button
                   className={
                     doneScope === "today"
-                      ? "rounded-lg bg-violet-500 px-3 py-1.5 font-semibold text-white"
-                      : "rounded-lg bg-gray-800 px-3 py-1.5 text-gray-300 hover:bg-gray-700"
+                      ? "rounded-lg bg-white px-3 py-1.5 font-semibold text-violet-700 shadow-sm"
+                      : "rounded-lg px-3 py-1.5 font-medium text-gray-600 hover:text-gray-900"
                   }
                   type="button"
                   onClick={() => setDoneScope("today")}
@@ -742,8 +742,8 @@ export function KitchenBoard() {
                 <button
                   className={
                     doneScope === "all"
-                      ? "rounded-lg bg-violet-500 px-3 py-1.5 font-semibold text-white"
-                      : "rounded-lg bg-gray-800 px-3 py-1.5 text-gray-300 hover:bg-gray-700"
+                      ? "rounded-lg bg-white px-3 py-1.5 font-semibold text-violet-700 shadow-sm"
+                      : "rounded-lg px-3 py-1.5 font-medium text-gray-600 hover:text-gray-900"
                   }
                   type="button"
                   onClick={() => setDoneScope("all")}
@@ -757,25 +757,25 @@ export function KitchenBoard() {
               <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
                 {completedStats.tables.map((entry) => (
                   <div
-                    className="rounded-xl border border-violet-500/20 bg-gray-950/70 p-3.5"
+                    className="rounded-xl border border-violet-100 bg-violet-50/40 p-3.5"
                     key={entry.tableNumber}
                   >
                     <div className="flex items-center justify-between gap-2">
-                      <h3 className="font-bold text-white">Bàn {entry.tableNumber}</h3>
-                      <span className="rounded-full bg-emerald-500/20 px-2.5 py-0.5 text-xs font-semibold text-emerald-300">
+                      <h3 className="font-bold text-gray-900">Bàn {entry.tableNumber}</h3>
+                      <span className="rounded-full bg-emerald-100 px-2.5 py-0.5 text-xs font-semibold text-emerald-700">
                         {entry.orderCount} đơn · {entry.totalDishes} món
                       </span>
                     </div>
-                    <p className="mt-1 text-[11px] text-gray-400">
+                    <p className="mt-1 text-[11px] text-gray-500">
                       Xong gần nhất: {formatAge(entry.lastDoneAt, now) || "Vừa xong"}
                     </p>
                     <div className="mt-2.5 flex flex-wrap gap-1.5">
                       {entry.dishList.map(([dishName, qty]) => (
                         <span
-                          className="rounded-md bg-gray-800 px-2 py-1 text-xs text-gray-200"
+                          className="rounded-lg bg-white px-2 py-1 text-xs text-gray-700 ring-1 ring-gray-200/80"
                           key={dishName}
                         >
-                          <strong className="text-violet-300">{qty}×</strong> {dishName}
+                          <strong className="text-violet-700">{qty}×</strong> {dishName}
                         </span>
                       ))}
                     </div>
@@ -783,7 +783,7 @@ export function KitchenBoard() {
                 ))}
               </div>
             ) : (
-              <p className="py-8 text-center text-sm text-gray-500">Chưa có bàn nào hoàn tất trong khoảng thời gian này.</p>
+              <p className="py-8 text-center text-sm text-gray-400">Chưa có bàn nào hoàn tất trong khoảng thời gian này.</p>
             )}
           </section>
         )}
@@ -812,7 +812,7 @@ function FilterPill({
   return (
     <button
       className={`inline-flex items-center gap-2 rounded-xl px-3.5 py-2 text-sm font-semibold transition ${
-        active ? colorClass : "bg-gray-900 text-gray-300 ring-1 ring-gray-800 hover:bg-gray-800"
+        active ? colorClass : "bg-gray-100/80 text-gray-700 hover:bg-gray-200/70"
       }`}
       type="button"
       onClick={onClick}
@@ -821,11 +821,11 @@ function FilterPill({
       <span>{label}</span>
       <span
         className={`relative inline-flex min-w-5 items-center justify-center rounded-full px-1.5 py-0.5 text-xs font-bold ${
-          active ? "bg-black/15" : "bg-gray-800 text-gray-200"
+          active ? "bg-black/15" : "bg-white text-gray-600"
         }`}
       >
         {pulse && !active && (
-          <span className="absolute -top-0.5 -right-0.5 h-2 w-2 animate-ping rounded-full bg-yellow-400" />
+          <span className="absolute -top-0.5 -right-0.5 h-2 w-2 animate-ping rounded-full bg-amber-500" />
         )}
         {count}
       </span>
@@ -851,63 +851,63 @@ function ageMinutes(value: { toDate?: () => Date; seconds?: number } | null | un
 function orderTheme(status: Order["status"]) {
   if (status === "pending") {
     return {
-      cardBorder: "border-yellow-400/70",
-      headerBg: "bg-yellow-400/15",
-      badge: "bg-yellow-400 text-black",
-      bar: "bg-yellow-400",
-      actionBtn: "bg-sky-400 text-black",
+      cardBorder: "border-amber-300",
+      headerBg: "bg-amber-50",
+      badge: "bg-amber-400 text-gray-950",
+      bar: "bg-amber-400",
+      actionBtn: "bg-blue-600 text-white",
     };
   }
   if (status === "confirmed" || status === "preparing") {
     return {
-      cardBorder: "border-orange-400/70",
-      headerBg: "bg-orange-400/15",
-      badge: "bg-orange-400 text-black",
-      bar: "bg-orange-400",
-      actionBtn: "bg-emerald-400 text-black",
+      cardBorder: "border-orange-300",
+      headerBg: "bg-orange-50",
+      badge: "bg-orange-500 text-white",
+      bar: "bg-orange-500",
+      actionBtn: "bg-emerald-600 text-white",
     };
   }
   return {
-    cardBorder: "border-emerald-400/70",
-    headerBg: "bg-emerald-400/15",
-    badge: "bg-emerald-400 text-black",
-    bar: "bg-emerald-400",
-    actionBtn: "bg-emerald-500 text-black",
+    cardBorder: "border-emerald-300",
+    headerBg: "bg-emerald-50",
+    badge: "bg-emerald-600 text-white",
+    bar: "bg-emerald-500",
+    actionBtn: "bg-emerald-600 text-white",
   };
 }
 
 function itemTheme(status: OrderItem["status"]) {
   if (status === "pending") {
     return {
-      row: "border-yellow-400/30 bg-yellow-400/5",
-      text: "text-white",
-      badge: "bg-yellow-400/20 text-yellow-300",
+      row: "border-amber-200 bg-amber-50/50",
+      text: "text-gray-900",
+      badge: "bg-amber-100 text-amber-800",
     };
   }
   if (status === "preparing") {
     return {
-      row: "border-orange-400/40 bg-orange-400/10",
-      text: "text-white",
-      badge: "bg-orange-400/25 text-orange-300",
+      row: "border-orange-200 bg-orange-50/60",
+      text: "text-gray-900",
+      badge: "bg-orange-100 text-orange-800",
     };
   }
   if (status === "ready") {
     return {
-      row: "border-emerald-400/40 bg-emerald-400/10",
-      text: "text-emerald-100",
-      badge: "bg-emerald-400/25 text-emerald-300",
+      row: "border-emerald-200 bg-emerald-50/60",
+      text: "text-emerald-950",
+      badge: "bg-emerald-100 text-emerald-700",
     };
   }
   if (status === "served") {
     return {
-      row: "border-emerald-800/40 bg-emerald-950/40",
+      row: "border-gray-200 bg-gray-50",
       text: "text-gray-400 line-through",
-      badge: "bg-emerald-900/60 text-emerald-400",
+      badge: "bg-emerald-50 text-emerald-600",
     };
   }
   return {
-    row: "border-red-900/40 bg-red-950/30",
-    text: "text-gray-500 line-through",
-    badge: "bg-red-950/80 text-red-400",
+    row: "border-red-100 bg-red-50/40",
+    text: "text-gray-400 line-through",
+    badge: "bg-red-100 text-red-600",
   };
 }
