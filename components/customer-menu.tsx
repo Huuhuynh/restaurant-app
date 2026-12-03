@@ -124,10 +124,7 @@ export function CustomerMenu() {
   }, [token]);
 
   useEffect(() => {
-    if (!firebaseReady || !isStaff) {
-      setStaffTables([]);
-      return;
-    }
+    if (!firebaseReady || !isStaff) return;
     let active = true;
     const loadStaffTables = async () => {
       try {

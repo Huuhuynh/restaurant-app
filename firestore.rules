@@ -115,6 +115,27 @@ service cloud.firestore {
       allow update, delete: if isStaff();
     }
 
+    match /reservations/{id} {
+      allow read, update, delete: if isStaff();
+      allow create: if request.resource.data.status == 'pending'
+        && request.resource.data.reservationCode is string
+        && request.resource.data.customerName is string
+        && request.resource.data.customerName.size() > 0
+        && request.resource.data.phone is string
+        && request.resource.data.phone.size() > 0
+        && request.resource.data.guestCount is number
+        && request.resource.data.guestCount >= 1
+        && request.resource.data.guestCount <= 100
+        && request.resource.data.arrivalDate is string
+        && request.resource.data.arrivalDate.size() > 0
+        && request.resource.data.arrivalTime is string
+        && request.resource.data.arrivalTime.size() > 0
+        && request.resource.data.items is list
+        && request.resource.data.items.size() <= 40
+        && request.resource.data.totalAmount is number
+        && request.resource.data.totalAmount >= 0;
+    }
+
     match /users/{id} {
       allow read: if isSignedIn() && (request.auth.uid == id || isStaff());
       allow write: if isOwnerOrAdmin();

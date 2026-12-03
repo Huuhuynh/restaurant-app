@@ -1,11 +1,12 @@
 "use client";
 
 import { useState, type ComponentType } from "react";
-import { BarChart3, LayoutDashboard, QrCode, Receipt, Users, UtensilsCrossed } from "lucide-react";
+import { BarChart3, CalendarClock, LayoutDashboard, QrCode, Receipt, Users, UtensilsCrossed } from "lucide-react";
 import { MenuPanel } from "@/components/admin/menu-panel";
 import { OrdersPanel } from "@/components/admin/orders-panel";
 import { OverviewPanel } from "@/components/admin/overview-panel";
 import { ReportsPanel } from "@/components/admin/reports-panel";
+import { ReservationsPanel } from "@/components/admin/reservations-panel";
 import { TablesPanel } from "@/components/admin/tables-panel";
 import { UsersPanel } from "@/components/admin/users-panel";
 import { ADMIN_ROLES, RequireAuth } from "@/components/require-auth";
@@ -13,10 +14,11 @@ import { StaffHeader } from "@/components/staff-header";
 import { useSession } from "@/lib/session";
 import type { User } from "@/types";
 
-type Tab = "overview" | "menu" | "tables" | "orders" | "reports" | "users";
+type Tab = "overview" | "reservations" | "menu" | "tables" | "orders" | "reports" | "users";
 
 const tabs: { id: Tab; label: string; icon: ComponentType<{ className?: string }>; roles: User["role"][] }[] = [
   { id: "overview", label: "Tổng quan", icon: LayoutDashboard, roles: ["owner", "admin", "cashier"] },
+  { id: "reservations", label: "Đặt bàn", icon: CalendarClock, roles: ["owner", "admin", "cashier"] },
   { id: "menu", label: "Món", icon: UtensilsCrossed, roles: ["owner", "admin"] },
   { id: "tables", label: "Bàn", icon: QrCode, roles: ["owner", "admin"] },
   { id: "orders", label: "Đơn", icon: Receipt, roles: ["owner", "admin", "cashier"] },
@@ -67,6 +69,7 @@ function AdminHome() {
           })}
         </nav>
         {current === "overview" && <OverviewPanel />}
+        {current === "reservations" && <ReservationsPanel />}
         {current === "menu" && <MenuPanel />}
         {current === "tables" && <TablesPanel />}
         {current === "orders" && <OrdersPanel />}

@@ -7,11 +7,13 @@ import { signOut } from "firebase/auth";
 import { collection, getDocs, query, where } from "firebase/firestore";
 import {
   ArrowRight,
+  CalendarClock,
   ChefHat,
   Clock,
   LogIn,
   LogOut,
   MapPin,
+  MessageCircle,
   Phone,
   QrCode,
   ShieldCheck,
@@ -144,17 +146,33 @@ export default function Home() {
                     <MapPin className="h-4 w-4 shrink-0 text-[#9E1B16]" />
                     〒532-0026 大阪府大阪市淀川区塚本2丁目28-14
                   </span>
+                  <a
+                    className="inline-flex items-center gap-1.5 font-medium text-blue-600 transition hover:underline"
+                    href="https://www.facebook.com/profile.php?id=61578926090707"
+                    rel="noreferrer"
+                    target="_blank"
+                  >
+                    <MessageCircle className="h-4 w-4" />
+                    Fanpage Facebook
+                  </a>
                 </div>
               </div>
 
               <div className="flex shrink-0 flex-wrap items-center gap-3">
                 <Link
-                  className="inline-flex items-center gap-2 rounded-2xl bg-gradient-to-r from-[#9E1B16] to-red-700 px-6 py-3.5 text-sm font-bold text-white shadow-lg transition hover:from-[#861612] hover:to-red-800 sm:text-base"
+                  className="inline-flex items-center gap-2 rounded-2xl bg-gradient-to-r from-[#9E1B16] to-red-700 px-5 py-3.5 text-sm font-bold text-white shadow-lg transition hover:from-[#861612] hover:to-red-800 sm:text-base"
                   href="/customer"
                 >
                   <UtensilsCrossed className="h-5 w-5" />
                   <span>Xem thực đơn</span>
                   <ArrowRight className="h-4 w-4" />
+                </Link>
+                <Link
+                  className="inline-flex items-center gap-2 rounded-2xl border border-amber-300 bg-[#F8D54B] px-5 py-3.5 text-sm font-bold text-[#7A1410] shadow-md transition hover:bg-[#f2ca34] sm:text-base"
+                  href="/booking"
+                >
+                  <CalendarClock className="h-5 w-5" />
+                  <span>Đặt bàn trước</span>
                 </Link>
               </div>
             </div>

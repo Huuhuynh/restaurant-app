@@ -42,8 +42,22 @@ export const staffSchema = z.object({
   role: z.enum(["owner", "admin", "kitchen", "cashier"]),
 });
 
+export const reservationSchema = z.object({
+  customerName: z.string().trim().min(1, "Nhập tên người đặt bàn"),
+  phone: z.string().trim().min(6, "Nhập số điện thoại liên hệ"),
+  guestCount: z
+    .number({ invalid_type_error: "Nhập số lượng khách" })
+    .int("Số khách phải là số nguyên")
+    .min(1, "Ít nhất 1 khách")
+    .max(100, "Tối đa 100 khách"),
+  arrivalDate: z.string().trim().min(1, "Chọn ngày đến"),
+  arrivalTime: z.string().trim().min(1, "Chọn giờ đến"),
+  note: z.string().trim(),
+});
+
 export type LoginForm = z.infer<typeof loginSchema>;
 export type CategoryForm = z.infer<typeof categorySchema>;
 export type ProductForm = z.infer<typeof productSchema>;
 export type TableForm = z.infer<typeof tableSchema>;
 export type StaffForm = z.infer<typeof staffSchema>;
+export type ReservationForm = z.infer<typeof reservationSchema>;

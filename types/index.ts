@@ -73,3 +73,34 @@ export interface User {
   role: "owner" | "admin" | "kitchen" | "cashier";
   isActive: boolean;
 }
+
+export interface ReservationItem {
+  productId: string;
+  productName: string;
+  productNameJa?: string;
+  quantity: number;
+  unitPrice: number;
+  totalPrice: number;
+  currency?: Currency;
+  note?: string;
+}
+
+export interface Reservation {
+  id: string;
+  reservationCode: string;
+  customerName: string;
+  phone: string;
+  guestCount: number;
+  arrivalDate: string;
+  arrivalTime: string;
+  note?: string;
+  items: ReservationItem[];
+  totalAmount: number;
+  currency?: Currency;
+  status: "pending" | "confirmed" | "arrived" | "cancelled";
+  tableId?: string;
+  tableNumber?: string;
+  convertedOrderId?: string;
+  createdAt: Timestamp;
+  updatedAt: Timestamp;
+}

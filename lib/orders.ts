@@ -6,6 +6,10 @@ export function createOrderCode() {
   return `ORD-${Date.now().toString().slice(-6)}`;
 }
 
+export function createReservationCode() {
+  return `RES-${Date.now().toString().slice(-6)}`;
+}
+
 export function deriveOrderStatus(items: OrderItem[], current: Order["status"]): Order["status"] {
   if (current === "completed" || current === "cancelled") return current;
   const active = items.filter((item) => item.status !== "cancelled");

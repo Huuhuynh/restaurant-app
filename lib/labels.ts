@@ -1,4 +1,4 @@
-import type { Order, OrderItem, Table, User } from "@/types";
+import type { Order, OrderItem, Reservation, Table, User } from "@/types";
 
 export const roleLabel: Record<User["role"], string> = {
   owner: "Chủ quán",
@@ -35,4 +35,11 @@ export const advanceLabel: Partial<Record<Order["status"], string>> = {
   confirmed: "Báo sẵn sàng",
   preparing: "Báo sẵn sàng",
   ready: "Đã giao",
+};
+
+export const reservationStatusLabel: Record<Reservation["status"], string> = {
+  pending: "Chờ xác nhận",
+  confirmed: "Đã xác nhận",
+  arrived: "Khách đã đến",
+  cancelled: "Đã hủy",
 };
