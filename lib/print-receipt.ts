@@ -24,6 +24,7 @@ export interface ReceiptData {
 
 function escapeHtml(value: string) {
   return value
+    .normalize("NFC")
     .replace(/&/g, "&amp;")
     .replace(/</g, "&lt;")
     .replace(/>/g, "&gt;")
@@ -84,14 +85,14 @@ export function printK80Receipt(data: ReceiptData) {
       padding: 0;
       background: #ffffff;
       color: #000000;
-      font-family: -apple-system, BlinkMacSystemFont, "Hiragino Kaku Gothic ProN", "Yu Gothic", "Segoe UI", Roboto, sans-serif;
+      font-family: "Segoe UI", Arial, "Helvetica Neue", Roboto, "Meiryo", "Yu Gothic", "Hiragino Kaku Gothic ProN", sans-serif;
       font-size: 12px;
-      line-height: 1.35;
+      line-height: 1.38;
     }
     .receipt {
       width: 72mm;
       margin: 0 auto;
-      padding: 3mm 1.5mm 10mm;
+      padding: 3mm 1.5mm 14mm;
     }
     .center {
       text-align: center;
