@@ -33,7 +33,7 @@ import { advanceLabel, itemStatusLabel, orderStatusLabel } from "@/lib/labels";
 import { advanceOrder, deriveOrderStatus, saveOrderState } from "@/lib/orders";
 import type { Order, OrderItem, Product, Table } from "@/types";
 
-type KitchenFilter = "open" | "pending" | "preparing" | "ready" | "done_tables";
+type KitchenFilter = "open" | "pending" | "accepted" | "done_tables";
 type DoneScope = "today" | "all";
 type KitchenViewMode = "grid" | "list";
 
@@ -290,14 +290,12 @@ export function KitchenBoard() {
 
   const counts = useMemo(() => {
     let pending = 0;
-    let preparing = 0;
-    let ready = 0;
+    let accepted = 0;
     for (const order of openOrders) {
       if (order.status === "pending") pending += 1;
-      else if (order.status === "confirmed" || order.status === "preparing") preparing += 1;
-      else if (order.status === "ready") ready += 1;
+      else accepted += 1;
     }
-    return { open: openOrders.length, pending, preparing, ready };
+    return { open: openOrders.length, pending, accepted };
   }, [openOrders]);
 
   useEffect(() => {
@@ -346,8 +344,8 @@ export function KitchenBoard() {
   const visibleOpenOrders = useMemo(() => {
     if (filter === "open") return openOrders;
     if (filter === "done_tables") return [];
-    if (filter === "preparing") {
-      return openOrders.filter((order) => order.status === "preparing" || order.status === "confirmed");
+    if (filter === "accepted") {
+      return openOrders.filter((order) => order.status !== "pending");
     }
     return openOrders.filter((order) => order.status === filter);
   }, [filter, openOrders]);
@@ -422,6 +420,16 @@ export function KitchenBoard() {
     } finally {
       setBusyId(null);
     }
+  };
+
+  const cancelDish = (order: Order, index: number) => {
+    const target = order.items[index];
+    if (!target || target.status === "cancelled" || target.status === "served") return;
+    if (!window.confirm(`Hủy món "${target.productName}" (hết nguyên liệu) của Bàn ${order.tableNumber}?`)) return;
+    const items = order.items.map((current, itemIndex) =>
+      itemIndex === index ? { ...current, status: "cancelled" as const } : current,
+    );
+    void run(order, items);
   };
 
   return (
@@ -534,20 +542,12 @@ export function KitchenBoard() {
               onClick={() => setFilter("pending")}
             />
             <FilterPill
-              active={filter === "preparing"}
+              active={filter === "accepted"}
               colorClass="bg-orange-500 text-white shadow-sm"
-              count={counts.preparing}
+              count={counts.accepted}
               icon={<Flame className="h-4 w-4" />}
-              label="Đang làm"
-              onClick={() => setFilter("preparing")}
-            />
-            <FilterPill
-              active={filter === "ready"}
-              colorClass="bg-emerald-600 text-white shadow-sm"
-              count={counts.ready}
-              icon={<CheckCircle2 className="h-4 w-4" />}
-              label="Sẵn sàng"
-              onClick={() => setFilter("ready")}
+              label="Đã nhận"
+              onClick={() => setFilter("accepted")}
             />
             <FilterPill
               active={filter === "done_tables"}
@@ -667,41 +667,57 @@ export function KitchenBoard() {
                               <div className="flex flex-wrap gap-1.5">
                                 {order.items.map((item, index) => {
                                   const itemStyle = itemTheme(item.status);
-                                  const isDisabled =
-                                    busyId === order.id || item.status === "cancelled" || item.status === "served";
+                                  const canToggle =
+                                    busyId !== order.id && item.status !== "cancelled" && item.status !== "served";
                                   const nameJa = item.productNameJa ?? productNameJaMap.get(item.productId);
                                   return (
-                                    <button
-                                      className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-left text-xs transition hover:brightness-[0.97] disabled:cursor-default disabled:opacity-75 ${itemStyle.row}`}
-                                      disabled={isDisabled}
+                                    <div
+                                      className={`inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-xs ${itemStyle.row}`}
                                       key={`${item.productId}-${index}`}
-                                      title="Bấm để chuyển trạng thái món"
-                                      type="button"
-                                      onClick={() => {
-                                        const items = order.items.map((current, itemIndex) =>
-                                          itemIndex === index
-                                            ? { ...current, status: nextItemStatus(current.status) }
-                                            : current,
-                                        );
-                                        void run(order, items);
-                                      }}
                                     >
-                                      <span>
-                                        <span className={`font-semibold ${itemStyle.text}`}>
-                                          <strong className="mr-1">{item.quantity}×</strong>
-                                          {item.productName}
-                                        </span>
-                                        {nameJa && <span className="ml-1 text-[11px] text-amber-800/90">({nameJa})</span>}
-                                        {item.note && (
-                                          <span className="block text-[11px] text-amber-700">* {item.note}</span>
-                                        )}
-                                      </span>
-                                      <span
-                                        className={`shrink-0 rounded px-1.5 py-0.5 text-[10px] font-bold ${itemStyle.badge}`}
+                                      <button
+                                        className="inline-flex items-center gap-1.5 text-left transition hover:opacity-80 disabled:cursor-default disabled:opacity-75"
+                                        disabled={!canToggle}
+                                        title="Bấm để chuyển trạng thái món"
+                                        type="button"
+                                        onClick={() => {
+                                          const items = order.items.map((current, itemIndex) =>
+                                            itemIndex === index
+                                              ? { ...current, status: nextItemStatus(current.status) }
+                                              : current,
+                                          );
+                                          void run(order, items);
+                                        }}
                                       >
-                                        {itemStatusLabel[item.status]}
-                                      </span>
-                                    </button>
+                                        <span>
+                                          <span className={`font-semibold ${itemStyle.text}`}>
+                                            <strong className="mr-1">{item.quantity}×</strong>
+                                            {item.productName}
+                                          </span>
+                                          {nameJa && <span className="ml-1 text-[11px] text-amber-800/90">({nameJa})</span>}
+                                          {item.note && (
+                                            <span className="block text-[11px] text-amber-700">* {item.note}</span>
+                                          )}
+                                        </span>
+                                        <span
+                                          className={`shrink-0 rounded px-1.5 py-0.5 text-[10px] font-bold ${itemStyle.badge}`}
+                                        >
+                                          {itemStatusLabel[item.status]}
+                                        </span>
+                                      </button>
+                                      {canToggle && (
+                                        <button
+                                          aria-label={`Hủy món ${item.productName}`}
+                                          className="ml-0.5 inline-flex items-center gap-0.5 rounded bg-red-100 px-1.5 py-0.5 text-[10px] font-bold text-red-700 transition hover:bg-red-200"
+                                          title="Hủy món này (hết nguyên liệu)"
+                                          type="button"
+                                          onClick={() => cancelDish(order, index)}
+                                        >
+                                          <X className="h-3 w-3" />
+                                          Hủy
+                                        </button>
+                                      )}
+                                    </div>
                                   );
                                 })}
                               </div>
@@ -831,42 +847,59 @@ export function KitchenBoard() {
                         </p>
                       )}
 
-                      {/* Dish items - tap to advance */}
+                      {/* Dish items - tap to advance or cancel single dish */}
                       <div className="flex-1 space-y-2">
                         {order.items.map((item, index) => {
                           const itemStyle = itemTheme(item.status);
-                          const isDisabled = busyId === order.id || item.status === "cancelled" || item.status === "served";
+                          const canToggle =
+                            busyId !== order.id && item.status !== "cancelled" && item.status !== "served";
                           const nameJa = item.productNameJa ?? productNameJaMap.get(item.productId);
                           return (
-                            <button
-                              className={`flex w-full items-center justify-between gap-3 rounded-xl border px-3 py-2.5 text-left text-sm transition hover:brightness-[0.98] disabled:cursor-default disabled:opacity-75 ${itemStyle.row}`}
-                              disabled={isDisabled}
+                            <div
+                              className={`flex items-center justify-between gap-2 rounded-xl border px-3 py-2.5 text-sm ${itemStyle.row}`}
                               key={`${item.productId}-${index}`}
-                              title="Bấm để chuyển trạng thái món"
-                              type="button"
-                              onClick={() => {
-                                const items = order.items.map((current, itemIndex) =>
-                                  itemIndex === index ? { ...current, status: nextItemStatus(current.status) } : current,
-                                );
-                                void run(order, items);
-                              }}
                             >
-                              <span className="min-w-0 flex-1">
-                                <span className={`font-semibold ${itemStyle.text}`}>
-                                  <span className="mr-1.5 inline-block rounded bg-white px-1.5 py-0.5 text-xs font-bold text-gray-800 ring-1 ring-gray-200">
-                                    {item.quantity}×
+                              <button
+                                className="flex min-w-0 flex-1 items-center justify-between gap-2 text-left transition hover:opacity-80 disabled:cursor-default disabled:opacity-75"
+                                disabled={!canToggle}
+                                title="Bấm để chuyển trạng thái món"
+                                type="button"
+                                onClick={() => {
+                                  const items = order.items.map((current, itemIndex) =>
+                                    itemIndex === index ? { ...current, status: nextItemStatus(current.status) } : current,
+                                  );
+                                  void run(order, items);
+                                }}
+                              >
+                                <span className="min-w-0 flex-1">
+                                  <span className={`font-semibold ${itemStyle.text}`}>
+                                    <span className="mr-1.5 inline-block rounded bg-white px-1.5 py-0.5 text-xs font-bold text-gray-800 ring-1 ring-gray-200">
+                                      {item.quantity}×
+                                    </span>
+                                    {item.productName}
                                   </span>
-                                  {item.productName}
+                                  {nameJa && <span className="mt-0.5 block text-sm font-medium text-amber-800/90">{nameJa}</span>}
+                                  {item.note ? (
+                                    <span className="mt-1 block text-xs text-amber-700">Ghi chú: {item.note}</span>
+                                  ) : null}
                                 </span>
-                                {nameJa && <span className="mt-0.5 block text-sm font-medium text-amber-800/90">{nameJa}</span>}
-                                {item.note ? (
-                                  <span className="mt-1 block text-xs text-amber-700">Ghi chú: {item.note}</span>
-                                ) : null}
-                              </span>
-                              <span className={`shrink-0 rounded-md px-2 py-0.5 text-xs font-semibold ${itemStyle.badge}`}>
-                                {itemStatusLabel[item.status]}
-                              </span>
-                            </button>
+                                <span className={`shrink-0 rounded-md px-2 py-0.5 text-xs font-semibold ${itemStyle.badge}`}>
+                                  {itemStatusLabel[item.status]}
+                                </span>
+                              </button>
+                              {canToggle && (
+                                <button
+                                  aria-label={`Hủy món ${item.productName}`}
+                                  className="inline-flex shrink-0 items-center gap-0.5 rounded-lg border border-red-200 bg-red-50 px-2 py-1 text-xs font-semibold text-red-600 transition hover:bg-red-100"
+                                  title="Hủy món này (hết nguyên liệu)"
+                                  type="button"
+                                  onClick={() => cancelDish(order, index)}
+                                >
+                                  <X className="h-3.5 w-3.5" />
+                                  <span>Hủy</span>
+                                </button>
+                              )}
+                            </div>
                           );
                         })}
                       </div>
@@ -1083,8 +1116,7 @@ function FilterPill({
 
 function nextItemStatus(status: OrderItem["status"]): OrderItem["status"] {
   if (status === "pending") return "preparing";
-  if (status === "preparing") return "ready";
-  if (status === "ready") return "served";
+  if (status === "preparing" || status === "ready") return "served";
   return status;
 }
 

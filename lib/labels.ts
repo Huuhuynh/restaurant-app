@@ -10,18 +10,18 @@ export const roleLabel: Record<User["role"], string> = {
 export const orderStatusLabel: Record<Order["status"], string> = {
   pending: "Chờ nhận",
   confirmed: "Đã nhận",
-  preparing: "Đang làm",
-  ready: "Sẵn sàng",
-  completed: "Hoàn tất",
+  preparing: "Đã nhận",
+  ready: "Đã nhận",
+  completed: "Đã giao xong",
   cancelled: "Đã hủy",
 };
 
 export const itemStatusLabel: Record<OrderItem["status"], string> = {
-  pending: "Chờ",
-  preparing: "Đang làm",
-  ready: "Xong",
+  pending: "Chờ nhận",
+  preparing: "Đã nhận",
+  ready: "Đã nhận",
   served: "Đã giao",
-  cancelled: "Hủy",
+  cancelled: "Đã hủy",
 };
 
 export const tableStatusLabel: Record<Table["status"], string> = {
@@ -31,10 +31,10 @@ export const tableStatusLabel: Record<Table["status"], string> = {
 };
 
 export const advanceLabel: Partial<Record<Order["status"], string>> = {
-  pending: "Nhận đơn",
-  confirmed: "Báo sẵn sàng",
-  preparing: "Báo sẵn sàng",
-  ready: "Đã giao",
+  pending: "Chấp nhận đơn",
+  confirmed: "Đã giao xong",
+  preparing: "Đã giao xong",
+  ready: "Đã giao xong",
 };
 
 export const reservationStatusLabel: Record<Reservation["status"], string> = {
