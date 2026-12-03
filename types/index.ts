@@ -104,3 +104,32 @@ export interface Reservation {
   createdAt: Timestamp;
   updatedAt: Timestamp;
 }
+
+export interface InventoryItem {
+  id: string;
+  name: string;
+  category: string;
+  unit: string;
+  quantity: number;
+  minStock: number;
+  unitCost: number;
+  currency?: Currency;
+  supplier?: string;
+  createdAt: Timestamp;
+  updatedAt: Timestamp;
+}
+
+export interface InventoryLog {
+  id: string;
+  itemId: string;
+  itemName: string;
+  unit: string;
+  type: "in" | "out" | "adjust";
+  delta: number;
+  beforeQty: number;
+  afterQty: number;
+  note?: string;
+  staffName: string;
+  staffRole: User["role"];
+  createdAt: Timestamp;
+}

@@ -55,9 +55,21 @@ export const reservationSchema = z.object({
   note: z.string().trim(),
 });
 
+export const inventoryItemSchema = z.object({
+  name: z.string().trim().min(1, "Nhập tên nguyên liệu"),
+  category: z.string().trim().min(1, "Chọn nhóm kho"),
+  unit: z.string().trim().min(1, "Nhập đơn vị tính"),
+  quantity: z.number({ invalid_type_error: "Số lượng không hợp lệ" }).finite("Số lượng không hợp lệ").min(0, "Số lượng không âm"),
+  minStock: z.number({ invalid_type_error: "Định mức không hợp lệ" }).finite("Định mức không hợp lệ").min(0, "Định mức không âm"),
+  unitCost: z.number({ invalid_type_error: "Giá nhập không hợp lệ" }).finite("Giá nhập không hợp lệ").min(0, "Giá nhập không âm"),
+  currency: currencySchema,
+  supplier: z.string().trim(),
+});
+
 export type LoginForm = z.infer<typeof loginSchema>;
 export type CategoryForm = z.infer<typeof categorySchema>;
 export type ProductForm = z.infer<typeof productSchema>;
 export type TableForm = z.infer<typeof tableSchema>;
 export type StaffForm = z.infer<typeof staffSchema>;
 export type ReservationForm = z.infer<typeof reservationSchema>;
+export type InventoryItemForm = z.infer<typeof inventoryItemSchema>;

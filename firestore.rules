@@ -136,6 +136,23 @@ service cloud.firestore {
         && request.resource.data.totalAmount >= 0;
     }
 
+    match /inventory/{id} {
+      allow read: if isStaff();
+      allow create, delete: if isOwnerOrAdmin();
+      allow update: if isOwnerOrAdmin()
+        || (
+          isStaff()
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['quantity', 'updatedAt'])
+          && request.resource.data.quantity is number
+          && request.resource.data.quantity >= 0
+        );
+    }
+
+    match /inventoryLogs/{id} {
+      allow read, create: if isStaff();
+      allow update, delete: if isOwnerOrAdmin();
+    }
+
     match /users/{id} {
       allow read: if isSignedIn() && (request.auth.uid == id || isStaff());
       allow write: if isOwnerOrAdmin();

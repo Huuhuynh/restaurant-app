@@ -1,7 +1,8 @@
 "use client";
 
 import { useState, type ComponentType } from "react";
-import { BarChart3, CalendarClock, LayoutDashboard, QrCode, Receipt, Users, UtensilsCrossed } from "lucide-react";
+import { BarChart3, Boxes, CalendarClock, LayoutDashboard, QrCode, Receipt, Users, UtensilsCrossed } from "lucide-react";
+import { InventoryPanel } from "@/components/admin/inventory-panel";
 import { MenuPanel } from "@/components/admin/menu-panel";
 import { OrdersPanel } from "@/components/admin/orders-panel";
 import { OverviewPanel } from "@/components/admin/overview-panel";
@@ -14,7 +15,7 @@ import { StaffHeader } from "@/components/staff-header";
 import { useSession } from "@/lib/session";
 import type { User } from "@/types";
 
-type Tab = "overview" | "reservations" | "menu" | "tables" | "orders" | "reports" | "users";
+type Tab = "overview" | "reservations" | "menu" | "tables" | "orders" | "inventory" | "reports" | "users";
 
 const tabs: { id: Tab; label: string; icon: ComponentType<{ className?: string }>; roles: User["role"][] }[] = [
   { id: "overview", label: "Tổng quan", icon: LayoutDashboard, roles: ["owner", "admin", "cashier"] },
@@ -22,6 +23,7 @@ const tabs: { id: Tab; label: string; icon: ComponentType<{ className?: string }
   { id: "menu", label: "Món", icon: UtensilsCrossed, roles: ["owner", "admin"] },
   { id: "tables", label: "Bàn", icon: QrCode, roles: ["owner", "admin"] },
   { id: "orders", label: "Đơn", icon: Receipt, roles: ["owner", "admin", "cashier"] },
+  { id: "inventory", label: "Kho", icon: Boxes, roles: ["owner", "admin", "cashier"] },
   { id: "reports", label: "Báo cáo", icon: BarChart3, roles: ["owner", "admin", "cashier"] },
   { id: "users", label: "Nhân viên", icon: Users, roles: ["owner", "admin"] },
 ];
@@ -73,6 +75,7 @@ function AdminHome() {
         {current === "menu" && <MenuPanel />}
         {current === "tables" && <TablesPanel />}
         {current === "orders" && <OrdersPanel />}
+        {current === "inventory" && <InventoryPanel />}
         {current === "reports" && <ReportsPanel />}
         {current === "users" && <UsersPanel />}
         <p className="mt-8 text-xs leading-5 text-gray-400">
