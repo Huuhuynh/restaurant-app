@@ -79,14 +79,33 @@ export function ReservationsPanel() {
 
   const counts = useMemo(() => {
     let pending = 0;
+    let pendingGuests = 0;
     let confirmed = 0;
+    let confirmedGuests = 0;
     let arrived = 0;
+    let arrivedGuests = 0;
     for (const item of reservations) {
-      if (item.status === "pending") pending += 1;
-      else if (item.status === "confirmed") confirmed += 1;
-      else if (item.status === "arrived") arrived += 1;
+      const guests = Number.isFinite(item.guestCount) ? item.guestCount : 0;
+      if (item.status === "pending") {
+        pending += 1;
+        pendingGuests += guests;
+      } else if (item.status === "confirmed") {
+        confirmed += 1;
+        confirmedGuests += guests;
+      } else if (item.status === "arrived") {
+        arrived += 1;
+        arrivedGuests += guests;
+      }
     }
-    return { pending, confirmed, arrived, all: reservations.length };
+    return {
+      pending,
+      pendingGuests,
+      confirmed,
+      confirmedGuests,
+      arrived,
+      arrivedGuests,
+      all: reservations.length,
+    };
   }, [reservations]);
 
   const visible = useMemo(() => {
@@ -163,7 +182,7 @@ export function ReservationsPanel() {
           totalAmount: total,
           ...(res.currency ? { currency: res.currency } : {}),
           paymentStatus: "unpaid",
-          note: `Đặt bàn ${res.reservationCode} · ${res.customerName} (${res.guestCount} khách)${res.note ? ` · ${res.note}` : ""}`,
+          note: `Đặt bàn ${res.reservationCode} · ${res.customerName} (${res.guestCount} khách)${res.note ? ` · ${res.note}` : ""}`.slice(0, 300),
           createdAt: serverTimestamp(),
           updatedAt: serverTimestamp(),
         });
@@ -216,7 +235,7 @@ export function ReservationsPanel() {
                 <Clock className="h-4 w-4 text-amber-500" />
               </div>
               <div className="mt-1 text-2xl font-bold text-gray-900">{counts.pending}</div>
-              <p className="mt-0.5 text-xs text-gray-500">Yêu cầu đặt bàn mới</p>
+              <p className="mt-0.5 text-xs text-gray-500">{counts.pendingGuests} khách đang chờ duyệt</p>
             </div>
           </div>
         </div>
@@ -230,7 +249,7 @@ export function ReservationsPanel() {
                 <Calendar className="h-4 w-4 text-blue-500" />
               </div>
               <div className="mt-1 text-2xl font-bold text-gray-900">{counts.confirmed}</div>
-              <p className="mt-0.5 text-xs text-gray-500">Đang chờ khách đến</p>
+              <p className="mt-0.5 text-xs text-gray-500">{counts.confirmedGuests} khách sắp đến</p>
             </div>
           </div>
         </div>
@@ -244,7 +263,7 @@ export function ReservationsPanel() {
                 <CheckCircle2 className="h-4 w-4 text-emerald-500" />
               </div>
               <div className="mt-1 text-2xl font-bold text-gray-900">{counts.arrived}</div>
-              <p className="mt-0.5 text-xs text-gray-500">Đã nhận bàn</p>
+              <p className="mt-0.5 text-xs text-gray-500">{counts.arrivedGuests} khách đã nhận bàn</p>
             </div>
           </div>
         </div>

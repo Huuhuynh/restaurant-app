@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { addDoc, collection, getDocs, query, serverTimestamp, where } from "firebase/firestore";
-import { useForm, type FieldPath, type UseFormReturn } from "react-hook-form";
+import { useForm, useWatch, type FieldPath, type UseFormReturn } from "react-hook-form";
 import type { ZodError } from "zod";
 import {
   ArrowLeft,
@@ -69,6 +69,8 @@ export function BookingForm() {
       note: "",
     },
   });
+  const guestCount = useWatch({ control: form.control, name: "guestCount" });
+  const safeGuestCount = Number.isFinite(guestCount) && guestCount >= 1 ? Math.floor(guestCount) : 1;
 
   useEffect(() => {
     if (!firebaseReady) return;
@@ -367,7 +369,7 @@ export function BookingForm() {
             </div>
           </section>
         ) : (
-          <form className="space-y-6" onSubmit={onSubmit}>
+          <form className="space-y-6" noValidate onSubmit={onSubmit}>
             {/* Title Banner */}
             <section className="rounded-3xl border border-amber-200 bg-gradient-to-r from-[#F8D54B]/40 via-amber-50 to-white p-5 sm:p-6">
               <h1 className="text-2xl font-extrabold text-[#8F1914]">Đặt bàn & Đặt món trước</h1>
@@ -422,20 +424,42 @@ export function BookingForm() {
                   <FieldError message={form.formState.errors.arrivalTime?.message} />
                 </label>
 
-                <label className="text-sm font-medium text-gray-700">
+                <div className="text-sm font-medium text-gray-700">
                   <span className="inline-flex items-center gap-1.5">
                     <Users className="h-3.5 w-3.5 text-gray-400" />
                     Số lượng khách *
                   </span>
-                  <input
-                    className={inputClass}
-                    max={100}
-                    min={1}
-                    type="number"
-                    {...form.register("guestCount", { valueAsNumber: true })}
-                  />
+                  <div className="mt-1 flex items-center gap-2">
+                    <button
+                      aria-label="Giảm số khách"
+                      className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-gray-200 bg-gray-50 text-gray-700 transition hover:bg-gray-100 disabled:opacity-40"
+                      disabled={safeGuestCount <= 1}
+                      type="button"
+                      onClick={() => form.setValue("guestCount", Math.max(1, safeGuestCount - 1), { shouldValidate: true })}
+                    >
+                      <Minus className="h-4 w-4" />
+                    </button>
+                    <input
+                      aria-label="Số lượng khách"
+                      className="h-10 min-w-0 flex-1 rounded-lg border border-gray-200 bg-white px-3 text-center text-sm font-bold text-gray-900 outline-none focus:border-orange-400"
+                      inputMode="numeric"
+                      max={100}
+                      min={1}
+                      type="number"
+                      {...form.register("guestCount", { valueAsNumber: true })}
+                    />
+                    <button
+                      aria-label="Tăng số khách"
+                      className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-gray-200 bg-gray-50 text-gray-700 transition hover:bg-gray-100 disabled:opacity-40"
+                      disabled={safeGuestCount >= 100}
+                      type="button"
+                      onClick={() => form.setValue("guestCount", Math.min(100, safeGuestCount + 1), { shouldValidate: true })}
+                    >
+                      <Plus className="h-4 w-4" />
+                    </button>
+                  </div>
                   <FieldError message={form.formState.errors.guestCount?.message} />
-                </label>
+                </div>
 
                 <label className="text-sm font-medium text-gray-700">
                   Ghi chú (tùy chọn)
