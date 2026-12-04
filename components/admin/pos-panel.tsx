@@ -372,6 +372,7 @@ export function PosPanel() {
         orderCode,
         tableId: isTakeaway ? TAKEAWAY_ID : selectedTable.id,
         tableNumber: isTakeaway ? TAKEAWAY_NUMBER : selectedTable.tableNumber,
+        ...(!isTakeaway && selectedTable.qrToken ? { tableToken: selectedTable.qrToken } : {}),
         status: "pending",
         items,
         subtotal,

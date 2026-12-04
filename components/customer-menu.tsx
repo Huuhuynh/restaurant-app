@@ -32,7 +32,6 @@ import {
   ShoppingBag,
   Utensils,
   UtensilsCrossed,
-  X,
 } from "lucide-react";
 import { db, ensureFirebase, firebaseReady } from "@/lib/firebase";
 import { firebaseMessage } from "@/lib/firebase-error";
@@ -104,15 +103,19 @@ export function CustomerMenu() {
   const [error, setError] = useState<string | null>(null);
   const [tableError, setTableError] = useState<string | null>(null);
   const [orderCode, setOrderCode] = useState<string | null>(null);
-  const [trackedOrderId, setTrackedOrderId] = useState<string | null>(() => {
-    if (typeof window === "undefined") return null;
+  const [savedOrderIds, setSavedOrderIds] = useState<string[]>(() => {
+    if (typeof window === "undefined" || !token) return [];
     try {
-      return window.sessionStorage.getItem(`himlam_order_${token || "staff"}`);
+      const raw = window.localStorage.getItem(`himlam_orders_${token}`);
+      if (!raw) return [];
+      const parsed: unknown = JSON.parse(raw);
+      return Array.isArray(parsed) ? parsed.filter((id): id is string => typeof id === "string") : [];
     } catch {
-      return null;
+      return [];
     }
   });
-  const [trackedOrder, setTrackedOrder] = useState<Order | null>(null);
+  const [queryTableOrders, setQueryTableOrders] = useState<Order[]>([]);
+  const [fallbackOrdersMap, setFallbackOrdersMap] = useState<Record<string, Order>>({});
 
   useEffect(() => {
     let active = true;
@@ -234,23 +237,84 @@ export function CustomerMenu() {
     };
   }, [isStaff, preselectedTableId, token]);
 
+  // Primary realtime listener for ALL unpaid orders of this QR table (works across reloads & devices)
   useEffect(() => {
-    if (!firebaseReady || !trackedOrderId) return;
+    if (!firebaseReady || !token) return;
     const unsub = onSnapshot(
-      doc(db, "orders", trackedOrderId),
+      query(collection(db, "orders"), where("tableToken", "==", token), where("paymentStatus", "==", "unpaid")),
       (snap) => {
-        if (!snap.exists()) {
-          setTrackedOrder(null);
-          return;
-        }
-        setTrackedOrder({ id: snap.id, ...snap.data() } as Order);
+        const list = snap.docs
+          .map((docSnap) => ({ id: docSnap.id, ...docSnap.data() }) as Order)
+          .sort((a, b) => createdSeconds(a.createdAt ?? a.updatedAt) - createdSeconds(b.createdAt ?? b.updatedAt));
+        setQueryTableOrders(list);
       },
       () => {
-        // Ignore if Firestore rules for customer `get` on orders are not published yet.
+        // Fallback doc listeners below still work if updated firestore.rules aren't published yet.
       },
     );
     return () => unsub();
-  }, [trackedOrderId]);
+  }, [token]);
+
+  // Fallback per-document listeners for savedOrderIds in localStorage (auto-prunes paid orders)
+  useEffect(() => {
+    if (!firebaseReady || !token || savedOrderIds.length === 0) return;
+    const unsubs = savedOrderIds.map((orderId) =>
+      onSnapshot(
+        doc(db, "orders", orderId),
+        (snap) => {
+          if (!snap.exists()) {
+            setFallbackOrdersMap((prev) => {
+              if (!(orderId in prev)) return prev;
+              const next = { ...prev };
+              delete next[orderId];
+              return next;
+            });
+            return;
+          }
+          const data = { id: snap.id, ...snap.data() } as Order;
+          if (data.paymentStatus === "paid") {
+            setFallbackOrdersMap((prev) => {
+              if (!(orderId in prev)) return prev;
+              const next = { ...prev };
+              delete next[orderId];
+              return next;
+            });
+            setSavedOrderIds((prev) => {
+              const next = prev.filter((id) => id !== orderId);
+              try {
+                if (next.length > 0) window.localStorage.setItem(`himlam_orders_${token}`, JSON.stringify(next));
+                else window.localStorage.removeItem(`himlam_orders_${token}`);
+              } catch {
+                // Ignore storage errors
+              }
+              return next;
+            });
+            return;
+          }
+          setFallbackOrdersMap((prev) => ({ ...prev, [orderId]: data }));
+        },
+        () => {
+          // Ignore individual doc permission errors
+        },
+      ),
+    );
+    return () => {
+      for (const unsub of unsubs) unsub();
+    };
+  }, [savedOrderIds, token]);
+
+  const customerActiveOrders = useMemo(() => {
+    const merged = new Map<string, Order>();
+    for (const order of Object.values(fallbackOrdersMap)) {
+      if (order.paymentStatus !== "paid") merged.set(order.id, order);
+    }
+    for (const order of queryTableOrders) {
+      if (order.paymentStatus !== "paid") merged.set(order.id, order);
+    }
+    return [...merged.values()].sort(
+      (a, b) => createdSeconds(a.createdAt ?? a.updatedAt) - createdSeconds(b.createdAt ?? b.updatedAt),
+    );
+  }, [fallbackOrdersMap, queryTableOrders]);
 
   const visibleCategories = useMemo(
     () => categories.filter((category) => category.isActive && products.some((product) => product.categoryId === category.id)),
@@ -329,11 +393,16 @@ export function CustomerMenu() {
         }
       }
       setOrderCode(code);
-      setTrackedOrderId(orderRef.id);
-      try {
-        window.sessionStorage.setItem(`himlam_order_${token || "staff"}`, orderRef.id);
-      } catch {
-        // Ignore storage errors
+      if (token) {
+        setSavedOrderIds((prev) => {
+          const next = prev.includes(orderRef.id) ? prev : [...prev, orderRef.id];
+          try {
+            window.localStorage.setItem(`himlam_orders_${token}`, JSON.stringify(next));
+          } catch {
+            // Ignore storage errors
+          }
+          return next;
+        });
       }
       setCart([]);
       setCartOpen(false);
@@ -1006,52 +1075,44 @@ export function CustomerMenu() {
               </div>
             )}
 
-            {!staffModeOrdering && trackedOrder ? (
-              <CustomerOrderStatusCard
-                order={trackedOrder}
-                onDismiss={() => {
-                  setTrackedOrder(null);
-                  setTrackedOrderId(null);
-                  setOrderCode(null);
-                  try {
-                    window.sessionStorage.removeItem(`himlam_order_${token || "staff"}`);
-                  } catch {
-                    // Ignore
-                  }
-                }}
+            {!staffModeOrdering && customerActiveOrders.length > 0 && (
+              <CustomerTableOrdersCard
+                defaultCurrency={defaultCurrency}
+                orders={customerActiveOrders}
+                tableLabel={table ? `Bàn ${table.tableNumber}` : "Bàn của bạn"}
               />
-            ) : (
-              orderCode && (
-                <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-900 shadow-sm">
-                  <div className="flex items-center gap-2">
-                    <CheckCircle2 className="h-5 w-5 shrink-0 text-emerald-600" />
-                    <span>
-                      Đã gửi order <strong>{orderCode}</strong> xuống bếp!
-                    </span>
-                  </div>
-                  <div className="flex items-center gap-3 text-xs font-bold">
-                    <button
-                      className="text-emerald-700 underline"
-                      type="button"
-                      onClick={() => setOrderCode(null)}
-                    >
-                      Đặt thêm món
-                    </button>
-                    {staffModeOrdering && (
-                      <button
-                        className="rounded-lg bg-blue-600 px-2.5 py-1.5 text-white hover:bg-blue-700"
-                        type="button"
-                        onClick={() => {
-                          setOrderCode(null);
-                          setStaffStep("tables");
-                        }}
-                      >
-                        ← Chọn bàn khác
-                      </button>
-                    )}
-                  </div>
+            )}
+
+            {orderCode && (
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-900 shadow-sm">
+                <div className="flex items-center gap-2">
+                  <CheckCircle2 className="h-5 w-5 shrink-0 text-emerald-600" />
+                  <span>
+                    Đã gửi order <strong>{orderCode}</strong> xuống bếp!
+                  </span>
                 </div>
-              )
+                <div className="flex items-center gap-3 text-xs font-bold">
+                  <button
+                    className="text-emerald-700 underline"
+                    type="button"
+                    onClick={() => setOrderCode(null)}
+                  >
+                    Đóng
+                  </button>
+                  {staffModeOrdering && (
+                    <button
+                      className="rounded-lg bg-blue-600 px-2.5 py-1.5 text-white hover:bg-blue-700"
+                      type="button"
+                      onClick={() => {
+                        setOrderCode(null);
+                        setStaffStep("tables");
+                      }}
+                    >
+                      ← Chọn bàn khác
+                    </button>
+                  )}
+                </div>
+              </div>
             )}
 
             {displayedCategories.map((category) => (
@@ -1253,101 +1314,136 @@ export function CustomerMenu() {
   );
 }
 
-function CustomerOrderStatusCard({ order, onDismiss }: { order: Order; onDismiss: () => void }) {
-  const cancelledItems = order.items.filter((item) => item.status === "cancelled");
-  const activeItems = order.items.filter((item) => item.status !== "cancelled");
-  const currentTotal = formatCurrencyTotals(
-    activeItems.map((item) => ({
-      amount: Number.isFinite(item.totalPrice) ? item.totalPrice : item.unitPrice * item.quantity,
-      currency: item.currency ?? order.currency,
-    })),
-    order.currency,
+function CustomerTableOrdersCard({
+  orders,
+  tableLabel,
+  defaultCurrency,
+}: {
+  orders: Order[];
+  tableLabel: string;
+  defaultCurrency: Currency;
+}) {
+  const [expanded, setExpanded] = useState(true);
+
+  const allCancelledItems = orders.flatMap((order) => order.items.filter((item) => item.status === "cancelled"));
+  const allActiveEntries = orders.flatMap((order) =>
+    order.items
+      .filter((item) => item.status !== "cancelled")
+      .map((item) => ({
+        quantity: item.quantity,
+        amount: Number.isFinite(item.totalPrice) ? item.totalPrice : item.unitPrice * item.quantity,
+        currency: item.currency ?? order.currency ?? defaultCurrency,
+      })),
   );
-  const isOrderCancelled = order.status === "cancelled";
+  const totalDishCount = allActiveEntries.reduce((sum, entry) => sum + entry.quantity, 0);
+  const grandTotal = formatCurrencyTotals(allActiveEntries, defaultCurrency);
+  const hasCancellation = allCancelledItems.length > 0;
 
   return (
     <section
       className={`overflow-hidden rounded-2xl border bg-white shadow-sm ${
-        isOrderCancelled || cancelledItems.length > 0 ? "border-red-300" : "border-emerald-200"
+        hasCancellation ? "border-red-300" : "border-emerald-200"
       }`}
     >
-      <div
-        className={`flex items-center justify-between gap-2 px-4 py-3 ${
-          isOrderCancelled
-            ? "bg-red-50 text-red-900"
-            : cancelledItems.length > 0
-              ? "bg-amber-50 text-amber-950"
-              : "bg-emerald-50 text-emerald-900"
+      <button
+        className={`flex w-full items-center justify-between gap-2 px-4 py-3 text-left ${
+          hasCancellation ? "bg-amber-50 text-amber-950" : "bg-emerald-50 text-emerald-950"
         }`}
+        type="button"
+        onClick={() => setExpanded((prev) => !prev)}
       >
-        <div className="flex items-center gap-2 text-sm font-bold">
-          {isOrderCancelled || cancelledItems.length > 0 ? (
+        <div className="flex min-w-0 items-center gap-2">
+          {hasCancellation ? (
             <AlertTriangle className="h-4 w-4 shrink-0 text-red-600" />
           ) : (
-            <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600" />
+            <Receipt className="h-4 w-4 shrink-0 text-emerald-600" />
           )}
-          <span>
-            Đơn {order.orderCode} · {orderStatusLabel[order.status]}
-          </span>
-        </div>
-        <button
-          aria-label="Đóng thông báo đơn"
-          className="rounded-lg p-1 text-gray-500 hover:bg-black/5"
-          type="button"
-          onClick={onDismiss}
-        >
-          <X className="h-4 w-4" />
-        </button>
-      </div>
-
-      <div className="space-y-2.5 p-4 text-sm">
-        {isOrderCancelled ? (
-          <p className="rounded-xl bg-red-50 px-3 py-2 text-xs font-semibold text-red-700">
-            Đơn hàng này đã bị bếp hủy (hết nguyên liệu). Quý khách vui lòng chọn món khác nhé!
-          </p>
-        ) : cancelledItems.length > 0 ? (
-          <p className="rounded-xl bg-red-50 px-3 py-2 text-xs font-semibold text-red-700">
-            Bếp đã hủy {cancelledItems.length} món do hết nguyên liệu:{" "}
-            <strong>{cancelledItems.map((item) => item.productName).join(", ")}</strong>. Tiền món đã được trừ khỏi hóa đơn.
-          </p>
-        ) : null}
-
-        <div className="divide-y divide-gray-100 rounded-xl border border-gray-100 bg-gray-50/70 px-3">
-          {order.items.map((item, idx) => {
-            const isCancelled = item.status === "cancelled";
-            return (
-              <div className="flex items-center justify-between gap-2 py-2 text-xs sm:text-sm" key={`${item.productId}-${idx}`}>
-                <div className="min-w-0 flex-1">
-                  <div className={isCancelled ? "text-gray-400 line-through" : "font-medium text-gray-900"}>
-                    {item.quantity}× {item.productName}
-                  </div>
-                  {item.productNameJa && (
-                    <div className={`text-xs ${isCancelled ? "text-gray-400 line-through" : "text-amber-800/80"}`}>
-                      {item.productNameJa}
-                    </div>
-                  )}
-                </div>
-                {isCancelled ? (
-                  <span className="shrink-0 rounded-full bg-red-100 px-2 py-0.5 text-[11px] font-bold text-red-700">
-                    Bếp đã hủy
-                  </span>
-                ) : (
-                  <span className="shrink-0 font-semibold text-gray-800">
-                    {formatMoney(item.totalPrice, item.currency ?? order.currency)}
-                  </span>
-                )}
-              </div>
-            );
-          })}
-        </div>
-
-        {!isOrderCancelled && (
-          <div className="flex items-center justify-between pt-1 text-sm">
-            <span className="text-gray-500">Tổng tiền hiện tại</span>
-            <span className="text-base font-extrabold text-[#9E1B16]">{currentTotal}</span>
+          <div className="min-w-0">
+            <div className="truncate text-sm font-bold">
+              Món đã gọi · {tableLabel} ({totalDishCount} món)
+            </div>
+            <div className="text-xs text-gray-600">
+              {orders.length} lần gọi · Tạm tính: <strong className="text-[#9E1B16]">{grandTotal}</strong>
+            </div>
           </div>
-        )}
-      </div>
+        </div>
+        <span className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-white/80 px-2.5 py-1 text-xs font-semibold text-gray-700">
+          {expanded ? "Thu gọn" : "Xem chi tiết"}
+          {expanded ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
+        </span>
+      </button>
+
+      {expanded && (
+        <div className="space-y-3 p-4 text-sm">
+          {hasCancellation && (
+            <p className="rounded-xl bg-red-50 px-3 py-2 text-xs font-semibold text-red-700">
+              Bếp đã hủy {allCancelledItems.length} món do hết nguyên liệu:{" "}
+              <strong>{allCancelledItems.map((item) => item.productName).join(", ")}</strong>. Tiền món đã được trừ khỏi hóa đơn.
+            </p>
+          )}
+
+          <div className="space-y-2.5">
+            {orders.map((order, roundIdx) => (
+              <div className="rounded-xl border border-gray-100 bg-gray-50/70 p-2.5" key={order.id}>
+                <div className="mb-1.5 flex items-center justify-between text-[11px]">
+                  <span className="font-bold text-gray-700">
+                    Lần {roundIdx + 1} · {order.orderCode}
+                  </span>
+                  <span
+                    className={
+                      order.status === "cancelled"
+                        ? "rounded-full bg-red-100 px-2 py-0.5 font-semibold text-red-700"
+                        : order.status === "pending"
+                          ? "rounded-full bg-orange-100 px-2 py-0.5 font-semibold text-orange-700"
+                          : "rounded-full bg-emerald-100 px-2 py-0.5 font-semibold text-emerald-700"
+                    }
+                  >
+                    {orderStatusLabel[order.status]}
+                  </span>
+                </div>
+
+                <div className="divide-y divide-gray-100">
+                  {order.items.map((item, idx) => {
+                    const isCancelled = item.status === "cancelled";
+                    return (
+                      <div
+                        className="flex items-center justify-between gap-2 py-1.5 text-xs sm:text-sm"
+                        key={`${item.productId}-${idx}`}
+                      >
+                        <div className="min-w-0 flex-1">
+                          <div className={isCancelled ? "text-gray-400 line-through" : "font-medium text-gray-900"}>
+                            {item.quantity}× {item.productName}
+                          </div>
+                          {item.productNameJa && (
+                            <div className={`text-xs ${isCancelled ? "text-gray-400 line-through" : "text-amber-800/80"}`}>
+                              {item.productNameJa}
+                            </div>
+                          )}
+                          {item.note && <div className="text-[11px] text-amber-700">Ghi chú: {item.note}</div>}
+                        </div>
+                        {isCancelled ? (
+                          <span className="shrink-0 rounded-full bg-red-100 px-2 py-0.5 text-[11px] font-bold text-red-700">
+                            Bếp đã hủy
+                          </span>
+                        ) : (
+                          <span className="shrink-0 font-semibold text-gray-800">
+                            {formatMoney(item.totalPrice, item.currency ?? order.currency ?? defaultCurrency)}
+                          </span>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            ))}
+          </div>
+
+          <div className="flex items-center justify-between border-t border-gray-100 pt-2 text-sm">
+            <span className="font-medium text-gray-600">Tổng tạm tính ({totalDishCount} món)</span>
+            <span className="text-base font-extrabold text-[#9E1B16]">{grandTotal}</span>
+          </div>
+        </div>
+      )}
     </section>
   );
 }

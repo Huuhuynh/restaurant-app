@@ -77,7 +77,12 @@ service cloud.firestore {
 
     match /orders/{id} {
       allow get: if true;
-      allow list: if isStaff();
+      allow list: if isStaff()
+        || (
+          resource.data.paymentStatus == 'unpaid'
+          && resource.data.tableToken is string
+          && resource.data.tableToken.size() >= 16
+        );
       allow create: if request.resource.data.keys().hasOnly([
           'orderCode', 'tableId', 'tableNumber', 'tableToken', 'status',
           'items', 'subtotal', 'totalAmount', 'currency', 'paymentStatus',
