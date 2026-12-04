@@ -20,7 +20,8 @@ interface CheckoutModalProps {
   subtotal: number;
   currency: Currency;
   busy?: boolean;
-  initialDiscountPercent?: string;
+  initialDiscountMode?: "percent" | "amount";
+  initialDiscountValue?: string;
   onPrintTemp?: (discount: number) => void;
   onClose: () => void;
   onConfirm: (result: CheckoutResult) => Promise<void> | void;
@@ -70,16 +71,17 @@ export function CheckoutModal({
   subtotal,
   currency,
   busy = false,
-  initialDiscountPercent = "",
+  initialDiscountMode = "percent",
+  initialDiscountValue = "",
   onPrintTemp,
   onClose,
   onConfirm,
 }: CheckoutModalProps) {
-  const [discountMode, setDiscountMode] = useState<"percent" | "amount">("percent");
-  const [discountInput, setDiscountInput] = useState(initialDiscountPercent);
+  const [discountMode, setDiscountMode] = useState<"percent" | "amount">(initialDiscountMode);
+  const [discountInput, setDiscountInput] = useState(initialDiscountValue);
   const [paymentMethod, setPaymentMethod] = useState<NonNullable<Order["paymentMethod"]>>("cash");
   const [cashInput, setCashInput] = useState(() => {
-    const initDiscount = calcDiscountAmount(initialDiscountPercent, "percent", subtotal, currency);
+    const initDiscount = calcDiscountAmount(initialDiscountValue, initialDiscountMode, subtotal, currency);
     return String(Math.round(Math.max(0, subtotal - initDiscount)));
   });
 

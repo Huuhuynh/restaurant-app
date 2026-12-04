@@ -89,10 +89,12 @@ export function PosPanel() {
   const [menuSearch, setMenuSearch] = useState("");
   const [selectedCategory, setSelectedCategory] = useState<string>("all");
 
-  // Draft carts & pending discount % keyed by tableId (or TAKEAWAY_ID)
+  // Draft carts & pending discount (% or fixed amount) keyed by tableId (or TAKEAWAY_ID)
   const [draftsByTarget, setDraftsByTarget] = useState<Record<string, DraftItem[]>>({});
   const [noteByTarget, setNoteByTarget] = useState<Record<string, string>>({});
-  const [discountPctByTarget, setDiscountPctByTarget] = useState<Record<string, string>>({});
+  const [discountByTarget, setDiscountByTarget] = useState<
+    Record<string, { mode: "percent" | "amount"; value: string }>
+  >({});
 
   const [submitting, setSubmitting] = useState(false);
   const [paying, setPaying] = useState(false);
@@ -233,7 +235,7 @@ export function PosPanel() {
   const currentOrders = activeOrdersByTarget.get(activeTargetId) ?? [];
   const currentDraft = draftsByTarget[activeTargetId] ?? EMPTY_DRAFT;
   const currentNote = noteByTarget[activeTargetId] ?? "";
-  const currentDiscountPctStr = discountPctByTarget[activeTargetId] ?? "";
+  const currentDiscountEntry = discountByTarget[activeTargetId] ?? { mode: "percent" as const, value: "" };
 
   const filteredProducts = useMemo(() => {
     const q = menuSearch.trim().toLowerCase();
@@ -282,12 +284,16 @@ export function PosPanel() {
   };
 
   const currentOrdersSummary = summarizeOrders(currentOrders);
-  const currentDiscountPct = Math.min(100, Math.max(0, Number(currentDiscountPctStr.replace(/[^\d.]/g, "")) || 0));
+  const currentDiscountRaw = Number(currentDiscountEntry.value.replace(/[^\d.]/g, "")) || 0;
+  const currentDiscountPct =
+    currentDiscountEntry.mode === "percent" ? Math.min(100, Math.max(0, currentDiscountRaw)) : 0;
   const currentDiscountAmount =
-    currentDiscountPct > 0
-      ? currentOrdersSummary.currency === "USD"
-        ? Math.round(currentOrdersSummary.rawTotal * currentDiscountPct) / 100
-        : Math.round((currentOrdersSummary.rawTotal * currentDiscountPct) / 100)
+    currentDiscountRaw > 0
+      ? currentDiscountEntry.mode === "percent"
+        ? currentOrdersSummary.currency === "USD"
+          ? Math.round(currentOrdersSummary.rawTotal * currentDiscountPct) / 100
+          : Math.round((currentOrdersSummary.rawTotal * currentDiscountPct) / 100)
+        : Math.min(currentOrdersSummary.rawTotal, currentDiscountRaw)
       : 0;
   const currentFinalTotal = Math.max(0, currentOrdersSummary.rawTotal - currentDiscountAmount);
 
@@ -504,7 +510,7 @@ export function PosPanel() {
         }
       }
       setCheckoutOpen(false);
-      setDiscountPctByTarget((prev) => ({ ...prev, [activeTargetId]: "" }));
+      setDiscountByTarget((prev) => ({ ...prev, [activeTargetId]: { mode: "percent", value: "" } }));
       setFeedback(
         `Đã thanh toán xong cho ${targetLabel}${
           checkout.changeAmount > 0
@@ -1129,53 +1135,94 @@ export function PosPanel() {
           {/* Sticky Bill Actions Footer */}
           {currentOrders.length > 0 && (
             <div className="space-y-2.5 rounded-b-2xl border-t border-gray-100 bg-gray-50/80 p-4">
-              {/* Quick % Discount for Temp Bill & Checkout */}
+              {/* Quick % or Amount Discount for Temp Bill & Checkout */}
               <div className="space-y-1.5">
                 <div className="flex items-center justify-between gap-2 text-xs">
-                  <span className="font-semibold text-gray-600">Giảm giá bill (%)</span>
-                  <div className="relative w-20">
+                  <div className="flex items-center gap-1.5">
+                    <span className="font-semibold text-gray-600">Giảm giá</span>
+                    <div className="inline-flex rounded-lg border border-gray-200 bg-white p-0.5 text-[11px] font-bold">
+                      <button
+                        className={
+                          currentDiscountEntry.mode === "percent"
+                            ? "rounded-md bg-blue-600 px-2 py-0.5 text-white"
+                            : "rounded-md px-2 py-0.5 text-gray-500 hover:text-gray-800"
+                        }
+                        type="button"
+                        onClick={() =>
+                          setDiscountByTarget((prev) => ({ ...prev, [activeTargetId]: { mode: "percent", value: "" } }))
+                        }
+                      >
+                        %
+                      </button>
+                      <button
+                        className={
+                          currentDiscountEntry.mode === "amount"
+                            ? "rounded-md bg-blue-600 px-2 py-0.5 text-white"
+                            : "rounded-md px-2 py-0.5 text-gray-500 hover:text-gray-800"
+                        }
+                        type="button"
+                        onClick={() =>
+                          setDiscountByTarget((prev) => ({ ...prev, [activeTargetId]: { mode: "amount", value: "" } }))
+                        }
+                      >
+                        {currentOrdersSummary.currency}
+                      </button>
+                    </div>
+                  </div>
+                  <div className="relative w-24">
                     <input
                       className="w-full rounded-lg border border-gray-200 bg-white py-1 pr-6 pl-2 text-right text-xs font-bold text-gray-900 outline-none focus:border-blue-500"
                       inputMode="numeric"
                       placeholder="0"
-                      value={currentDiscountPctStr}
+                      value={currentDiscountEntry.value}
                       onChange={(event) =>
-                        setDiscountPctByTarget((prev) => ({ ...prev, [activeTargetId]: event.target.value }))
+                        setDiscountByTarget((prev) => ({
+                          ...prev,
+                          [activeTargetId]: { mode: currentDiscountEntry.mode, value: event.target.value },
+                        }))
                       }
                     />
                     <span className="pointer-events-none absolute top-1/2 right-2 -translate-y-1/2 text-[11px] font-bold text-gray-400">
-                      %
+                      {currentDiscountEntry.mode === "percent"
+                        ? "%"
+                        : currentOrdersSummary.currency === "JPY"
+                          ? "¥"
+                          : currentOrdersSummary.currency === "USD"
+                            ? "$"
+                            : "đ"}
                     </span>
                   </div>
                 </div>
-                <div className="flex flex-wrap items-center justify-between gap-1">
-                  <div className="flex flex-wrap gap-1">
-                    {[0, 5, 10, 15, 20].map((pct) => (
-                      <button
-                        className={
-                          currentDiscountPct === pct && (pct > 0 || !currentDiscountPctStr)
-                            ? "rounded-lg bg-blue-600 px-2 py-0.5 text-[11px] font-bold text-white"
-                            : "rounded-lg border border-gray-200 bg-white px-2 py-0.5 text-[11px] font-semibold text-gray-600 hover:bg-gray-100"
-                        }
-                        key={pct}
-                        type="button"
-                        onClick={() =>
-                          setDiscountPctByTarget((prev) => ({
-                            ...prev,
-                            [activeTargetId]: pct === 0 ? "" : String(pct),
-                          }))
-                        }
-                      >
-                        {pct}%
-                      </button>
-                    ))}
+                {currentDiscountEntry.mode === "percent" && (
+                  <div className="flex flex-wrap items-center justify-between gap-1">
+                    <div className="flex flex-wrap gap-1">
+                      {[0, 5, 10, 15, 20].map((pct) => (
+                        <button
+                          className={
+                            currentDiscountPct === pct && (pct > 0 || !currentDiscountEntry.value)
+                              ? "rounded-lg bg-blue-600 px-2 py-0.5 text-[11px] font-bold text-white"
+                              : "rounded-lg border border-gray-200 bg-white px-2 py-0.5 text-[11px] font-semibold text-gray-600 hover:bg-gray-100"
+                          }
+                          key={pct}
+                          type="button"
+                          onClick={() =>
+                            setDiscountByTarget((prev) => ({
+                              ...prev,
+                              [activeTargetId]: { mode: "percent", value: pct === 0 ? "" : String(pct) },
+                            }))
+                          }
+                        >
+                          {pct}%
+                        </button>
+                      ))}
+                    </div>
+                    {currentDiscountAmount > 0 && (
+                      <span className="text-xs font-semibold text-amber-700">
+                        -{formatMoney(currentDiscountAmount, currentOrdersSummary.currency)}
+                      </span>
+                    )}
                   </div>
-                  {currentDiscountAmount > 0 && (
-                    <span className="text-xs font-semibold text-amber-700">
-                      -{formatMoney(currentDiscountAmount, currentOrdersSummary.currency)}
-                    </span>
-                  )}
-                </div>
+                )}
               </div>
 
               <div className="flex items-center justify-between border-t border-gray-200/70 pt-2">
@@ -1217,7 +1264,8 @@ export function PosPanel() {
           busy={paying}
           currency={currentOrdersSummary.currency}
           dishCount={currentOrdersSummary.dishCount}
-          initialDiscountPercent={currentDiscountPctStr}
+          initialDiscountMode={currentDiscountEntry.mode}
+          initialDiscountValue={currentDiscountEntry.value}
           subtotal={currentOrdersSummary.rawTotal}
           title={targetLabel}
           onClose={() => setCheckoutOpen(false)}

@@ -957,7 +957,8 @@ function TableBillModal({
   onPay: (checkout: CheckoutResult) => void;
 }) {
   const [checkoutOpen, setCheckoutOpen] = useState(false);
-  const [discountPctInput, setDiscountPctInput] = useState("");
+  const [discountMode, setDiscountMode] = useState<"percent" | "amount">("percent");
+  const [discountInput, setDiscountInput] = useState("");
   const lines = orders.flatMap((order) =>
     order.items
       .filter((item) => item.status !== "cancelled")
@@ -972,12 +973,15 @@ function TableBillModal({
   const totalQty = lines.reduce((sum, line) => sum + line.item.quantity, 0);
   const rawSubtotal = lines.reduce((sum, line) => sum + line.item.totalPrice, 0);
   const primaryCurrency = lines[0]?.currency ?? defaultCurrency;
-  const discountPct = Math.min(100, Math.max(0, Number(discountPctInput.replace(/[^\d.]/g, "")) || 0));
+  const discountRaw = Number(discountInput.replace(/[^\d.]/g, "")) || 0;
+  const discountPct = discountMode === "percent" ? Math.min(100, Math.max(0, discountRaw)) : 0;
   const discountAmount =
-    discountPct > 0
-      ? primaryCurrency === "USD"
-        ? Math.round(rawSubtotal * discountPct) / 100
-        : Math.round((rawSubtotal * discountPct) / 100)
+    discountRaw > 0
+      ? discountMode === "percent"
+        ? primaryCurrency === "USD"
+          ? Math.round(rawSubtotal * discountPct) / 100
+          : Math.round((rawSubtotal * discountPct) / 100)
+        : Math.min(rawSubtotal, discountRaw)
       : 0;
   const finalAfterDiscount = Math.max(0, rawSubtotal - discountAmount);
   const grandTotal = formatCurrencyTotals(
@@ -1013,7 +1017,8 @@ function TableBillModal({
         busy={busy}
         currency={primaryCurrency}
         dishCount={totalQty}
-        initialDiscountPercent={discountPctInput}
+        initialDiscountMode={discountMode}
+        initialDiscountValue={discountInput}
         subtotal={rawSubtotal}
         title={`Bàn ${table.tableNumber}`}
         onClose={() => setCheckoutOpen(false)}
@@ -1089,46 +1094,86 @@ function TableBillModal({
           )}
 
           <div className="mt-4 space-y-3 rounded-xl bg-gray-50 px-4 py-3">
-            {/* Quick % Discount for Temp Bill & Checkout */}
+            {/* Quick % or Amount Discount for Temp Bill & Checkout */}
             <div className="space-y-1.5 border-b border-gray-200/70 pb-2.5">
               <div className="flex items-center justify-between gap-2 text-xs">
-                <span className="font-semibold text-gray-600">Giảm giá bill (%)</span>
-                <div className="relative w-20">
+                <div className="flex items-center gap-1.5">
+                  <span className="font-semibold text-gray-600">Giảm giá</span>
+                  <div className="inline-flex rounded-lg border border-gray-200 bg-white p-0.5 text-[11px] font-bold">
+                    <button
+                      className={
+                        discountMode === "percent"
+                          ? "rounded-md bg-orange-600 px-2 py-0.5 text-white"
+                          : "rounded-md px-2 py-0.5 text-gray-500 hover:text-gray-800"
+                      }
+                      type="button"
+                      onClick={() => {
+                        setDiscountMode("percent");
+                        setDiscountInput("");
+                      }}
+                    >
+                      %
+                    </button>
+                    <button
+                      className={
+                        discountMode === "amount"
+                          ? "rounded-md bg-orange-600 px-2 py-0.5 text-white"
+                          : "rounded-md px-2 py-0.5 text-gray-500 hover:text-gray-800"
+                      }
+                      type="button"
+                      onClick={() => {
+                        setDiscountMode("amount");
+                        setDiscountInput("");
+                      }}
+                    >
+                      {primaryCurrency}
+                    </button>
+                  </div>
+                </div>
+                <div className="relative w-24">
                   <input
                     className="w-full rounded-lg border border-gray-200 bg-white py-1 pr-6 pl-2 text-right text-xs font-bold text-gray-900 outline-none focus:border-orange-500"
                     inputMode="numeric"
                     placeholder="0"
-                    value={discountPctInput}
-                    onChange={(event) => setDiscountPctInput(event.target.value)}
+                    value={discountInput}
+                    onChange={(event) => setDiscountInput(event.target.value)}
                   />
                   <span className="pointer-events-none absolute top-1/2 right-2 -translate-y-1/2 text-[11px] font-bold text-gray-400">
-                    %
+                    {discountMode === "percent"
+                      ? "%"
+                      : primaryCurrency === "JPY"
+                        ? "¥"
+                        : primaryCurrency === "USD"
+                          ? "$"
+                          : "đ"}
                   </span>
                 </div>
               </div>
-              <div className="flex flex-wrap items-center justify-between gap-1">
-                <div className="flex flex-wrap gap-1">
-                  {[0, 5, 10, 15, 20].map((pct) => (
-                    <button
-                      className={
-                        discountPct === pct && (pct > 0 || !discountPctInput)
-                          ? "rounded-lg bg-orange-600 px-2 py-0.5 text-[11px] font-bold text-white"
-                          : "rounded-lg border border-gray-200 bg-white px-2 py-0.5 text-[11px] font-semibold text-gray-600 hover:bg-gray-100"
-                      }
-                      key={pct}
-                      type="button"
-                      onClick={() => setDiscountPctInput(pct === 0 ? "" : String(pct))}
-                    >
-                      {pct}%
-                    </button>
-                  ))}
+              {discountMode === "percent" && (
+                <div className="flex flex-wrap items-center justify-between gap-1">
+                  <div className="flex flex-wrap gap-1">
+                    {[0, 5, 10, 15, 20].map((pct) => (
+                      <button
+                        className={
+                          discountPct === pct && (pct > 0 || !discountInput)
+                            ? "rounded-lg bg-orange-600 px-2 py-0.5 text-[11px] font-bold text-white"
+                            : "rounded-lg border border-gray-200 bg-white px-2 py-0.5 text-[11px] font-semibold text-gray-600 hover:bg-gray-100"
+                        }
+                        key={pct}
+                        type="button"
+                        onClick={() => setDiscountInput(pct === 0 ? "" : String(pct))}
+                      >
+                        {pct}%
+                      </button>
+                    ))}
+                  </div>
+                  {discountAmount > 0 && (
+                    <span className="text-xs font-semibold text-amber-700">
+                      -{formatMoney(discountAmount, primaryCurrency)}
+                    </span>
+                  )}
                 </div>
-                {discountAmount > 0 && (
-                  <span className="text-xs font-semibold text-amber-700">
-                    -{formatMoney(discountAmount, primaryCurrency)}
-                  </span>
-                )}
-              </div>
+              )}
             </div>
 
             <div className="flex items-center justify-between">
