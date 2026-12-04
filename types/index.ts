@@ -58,7 +58,9 @@ export interface Order {
   status: "pending" | "confirmed" | "preparing" | "ready" | "completed" | "cancelled";
   items: OrderItem[];
   subtotal: number;
+  discount?: number;
   totalAmount: number;
+  paidAmount?: number;
   currency?: Currency;
   paymentStatus: "unpaid" | "paid";
   note?: string;
