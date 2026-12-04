@@ -26,6 +26,7 @@ import {
   Utensils,
   UtensilsCrossed,
 } from "lucide-react";
+import { CheckoutModal, type CheckoutResult } from "@/components/admin/checkout-modal";
 import { db, ensureFirebase, firebaseReady } from "@/lib/firebase";
 import { firebaseMessage } from "@/lib/firebase-error";
 import {
@@ -94,6 +95,7 @@ export function PosPanel() {
 
   const [submitting, setSubmitting] = useState(false);
   const [paying, setPaying] = useState(false);
+  const [checkoutOpen, setCheckoutOpen] = useState(false);
   const [cancellingKey, setCancellingKey] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(
@@ -255,12 +257,15 @@ export function PosPanel() {
   const summarizeOrders = (list: Order[]) => {
     const entries: { amount: number; currency: Currency }[] = [];
     let dishCount = 0;
+    let rawTotal = 0;
     for (const order of list) {
       for (const item of order.items) {
         if (item.status === "cancelled") continue;
+        const lineAmount = Number.isFinite(item.totalPrice) ? item.totalPrice : item.unitPrice * item.quantity;
         dishCount += item.quantity;
+        rawTotal += lineAmount;
         entries.push({
-          amount: Number.isFinite(item.totalPrice) ? item.totalPrice : item.unitPrice * item.quantity,
+          amount: lineAmount,
           currency: productCurrencyMap.get(item.productId) ?? item.currency ?? order.currency ?? defaultCurrency,
         });
       }
@@ -268,6 +273,8 @@ export function PosPanel() {
     return {
       dishCount,
       orderCount: list.length,
+      rawTotal,
+      currency: entries[0]?.currency ?? defaultCurrency,
       totalLabel: formatCurrencyTotals(entries, defaultCurrency),
     };
   };
@@ -419,7 +426,7 @@ export function PosPanel() {
         })),
     );
 
-  const printCurrentBill = (paid: boolean) => {
+  const printCurrentBill = (paid: boolean, checkout?: CheckoutResult) => {
     if (currentOrders.length === 0) return;
     printK80Receipt({
       tableNumber: isTakeaway ? TAKEAWAY_NUMBER : selectedTable.tableNumber,
@@ -433,26 +440,47 @@ export function PosPanel() {
       paid,
       cashierName: profile?.displayName,
       defaultCurrency,
+      ...(checkout
+        ? {
+            discount: checkout.discount,
+            paymentMethod: checkout.paymentMethod,
+            cashReceived: checkout.cashReceived,
+            changeAmount: checkout.changeAmount,
+          }
+        : {}),
     });
   };
 
-  const payCurrentTarget = async (andPrint: boolean) => {
+  const confirmCheckout = async (checkout: CheckoutResult) => {
     if (currentOrders.length === 0) return;
-    if (andPrint) printCurrentBill(true);
+    if (checkout.printReceipt) printCurrentBill(true, checkout);
     setPaying(true);
     setFeedback(null);
     setError(null);
     try {
       ensureFirebase();
+      let remainingDiscount = checkout.discount;
       await Promise.all(
-        currentOrders.map((order) =>
-          saveOrderState(
-            order.id,
-            "completed",
-            order.items.map((item) => (item.status === "cancelled" ? item : { ...item, status: "served" })),
-            "paid",
-          ),
-        ),
+        currentOrders.map((order, idx) => {
+          const servedItems = order.items.map((item) =>
+            item.status === "cancelled" ? item : { ...item, status: "served" as const },
+          );
+          const orderSub = servedItems
+            .filter((item) => item.status !== "cancelled")
+            .reduce((s, item) => s + (Number.isFinite(item.totalPrice) ? item.totalPrice : item.unitPrice * item.quantity), 0);
+          const appliedDiscount = Math.min(orderSub, remainingDiscount);
+          remainingDiscount = Math.max(0, remainingDiscount - appliedDiscount);
+          const orderPaid = Math.max(0, orderSub - appliedDiscount);
+
+          return saveOrderState(order.id, "completed", servedItems, "paid", {
+            discount: appliedDiscount,
+            paidAmount: orderPaid,
+            paymentMethod: checkout.paymentMethod,
+            ...(idx === 0
+              ? { cashReceived: checkout.cashReceived, changeAmount: checkout.changeAmount }
+              : {}),
+          });
+        }),
       );
       if (!isTakeaway && selectedTable) {
         try {
@@ -464,7 +492,14 @@ export function PosPanel() {
           // Ignore if cashier doesn't have table write permission.
         }
       }
-      setFeedback(`Đã thanh toán xong cho ${targetLabel}.`);
+      setCheckoutOpen(false);
+      setFeedback(
+        `Đã thanh toán xong cho ${targetLabel}${
+          checkout.changeAmount > 0
+            ? ` · Tiền thối lại: ${formatMoney(checkout.changeAmount, currentOrdersSummary.currency)}`
+            : ""
+        }.`,
+      );
     } catch (payError) {
       setError(firebaseMessage(payError));
     } finally {
@@ -1099,25 +1134,28 @@ export function PosPanel() {
                   className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-emerald-600 px-3 py-2.5 text-xs font-bold text-white shadow-sm transition hover:bg-emerald-700 disabled:opacity-50"
                   disabled={paying}
                   type="button"
-                  onClick={() => void payCurrentTarget(true)}
+                  onClick={() => setCheckoutOpen(true)}
                 >
-                  <Printer className="h-3.5 w-3.5" />
-                  {paying ? "Đang xử lý..." : "Thanh toán & In"}
+                  <CheckCircle2 className="h-3.5 w-3.5" />
+                  Thanh toán & In bill
                 </button>
               </div>
-              <button
-                className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-800 transition hover:bg-emerald-100 disabled:opacity-50"
-                disabled={paying}
-                type="button"
-                onClick={() => void payCurrentTarget(false)}
-              >
-                <CheckCircle2 className="h-3.5 w-3.5" />
-                Xác nhận đã thanh toán (không in)
-              </button>
             </div>
           )}
         </aside>
       </div>
+
+      {checkoutOpen && currentOrders.length > 0 && (
+        <CheckoutModal
+          busy={paying}
+          currency={currentOrdersSummary.currency}
+          dishCount={currentOrdersSummary.dishCount}
+          subtotal={currentOrdersSummary.rawTotal}
+          title={targetLabel}
+          onClose={() => setCheckoutOpen(false)}
+          onConfirm={confirmCheckout}
+        />
+      )}
     </div>
   );
 }

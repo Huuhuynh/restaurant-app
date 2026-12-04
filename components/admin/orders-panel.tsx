@@ -438,6 +438,10 @@ export function OrdersPanel() {
                                     paid: true,
                                     cashierName: profile?.displayName,
                                     defaultCurrency,
+                                    discount: calc.discount,
+                                    paymentMethod: order.paymentMethod,
+                                    cashReceived: order.cashReceived,
+                                    changeAmount: order.changeAmount,
                                   });
                                 }}
                               >

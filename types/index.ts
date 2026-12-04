@@ -61,6 +61,9 @@ export interface Order {
   discount?: number;
   totalAmount: number;
   paidAmount?: number;
+  cashReceived?: number;
+  changeAmount?: number;
+  paymentMethod?: "cash" | "transfer" | "card";
   currency?: Currency;
   paymentStatus: "unpaid" | "paid";
   note?: string;

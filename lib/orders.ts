@@ -36,22 +36,39 @@ export function advanceOrder(order: Order): { status: Order["status"]; items: Or
   return null;
 }
 
+export interface PaymentMeta {
+  discount?: number;
+  paidAmount?: number;
+  cashReceived?: number;
+  changeAmount?: number;
+  paymentMethod?: Order["paymentMethod"];
+}
+
 export async function saveOrderState(
   orderId: string,
   status: Order["status"],
   items: OrderItem[],
   paymentStatus?: Order["paymentStatus"],
+  paymentMeta?: PaymentMeta,
 ) {
   const activeTotal = items
     .filter((item) => item.status !== "cancelled")
     .reduce((sum, item) => sum + (Number.isFinite(item.totalPrice) ? item.totalPrice : item.unitPrice * item.quantity), 0);
 
+  const discount = Math.max(0, Math.min(activeTotal, paymentMeta?.discount ?? 0));
+  const finalTotal = Math.max(0, activeTotal - discount);
+
   await updateDoc(doc(db, "orders", orderId), {
     status,
     items,
     subtotal: activeTotal,
-    totalAmount: activeTotal,
+    totalAmount: finalTotal,
     ...(paymentStatus ? { paymentStatus } : {}),
+    ...(paymentMeta?.discount !== undefined ? { discount } : {}),
+    ...(paymentMeta?.paidAmount !== undefined ? { paidAmount: paymentMeta.paidAmount } : {}),
+    ...(paymentMeta?.cashReceived !== undefined ? { cashReceived: paymentMeta.cashReceived } : {}),
+    ...(paymentMeta?.changeAmount !== undefined ? { changeAmount: paymentMeta.changeAmount } : {}),
+    ...(paymentMeta?.paymentMethod ? { paymentMethod: paymentMeta.paymentMethod } : {}),
     updatedAt: serverTimestamp(),
   });
 }

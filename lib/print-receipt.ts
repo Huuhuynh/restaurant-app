@@ -20,6 +20,10 @@ export interface ReceiptData {
   paid: boolean;
   cashierName?: string;
   defaultCurrency?: Currency;
+  discount?: number;
+  paymentMethod?: "cash" | "transfer" | "card";
+  cashReceived?: number;
+  changeAmount?: number;
 }
 
 function escapeHtml(value: string) {
@@ -39,11 +43,26 @@ function formatPrintTime(date = new Date()) {
 
 export function printK80Receipt(data: ReceiptData) {
   const fallbackCurrency = data.defaultCurrency ?? DEFAULT_CURRENCY;
+  const primaryCurrency = data.lines[0]?.currency ?? fallbackCurrency;
   const totalQty = data.lines.reduce((sum, line) => sum + line.quantity, 0);
-  const grandTotal = formatCurrencyTotals(
+  const rawSubtotal = data.lines.reduce((sum, line) => sum + line.totalPrice, 0);
+  const discount = Math.max(0, data.discount ?? 0);
+  const subtotalLabel = formatCurrencyTotals(
     data.lines.map((line) => ({ amount: line.totalPrice, currency: line.currency ?? fallbackCurrency })),
     fallbackCurrency,
   );
+  const grandTotal =
+    discount > 0
+      ? formatMoney(Math.max(0, rawSubtotal - discount), primaryCurrency)
+      : subtotalLabel;
+  const methodLabel =
+    data.paymentMethod === "transfer"
+      ? "Chuyển khoản / QR"
+      : data.paymentMethod === "card"
+        ? "Thẻ / カード"
+        : data.paymentMethod === "cash"
+          ? "Tiền mặt / 現金"
+          : "";
   const printedAt = formatPrintTime();
 
   const rowsHtml = data.lines
@@ -269,10 +288,46 @@ export function printK80Receipt(data: ReceiptData) {
         <td>Tổng số món:</td>
         <td class="r">${totalQty} món</td>
       </tr>
+      ${
+        discount > 0
+          ? `<tr>
+        <td>Tạm tính / 小計:</td>
+        <td class="r">${escapeHtml(subtotalLabel)}</td>
+      </tr>
+      <tr>
+        <td>Giảm giá / 割引:</td>
+        <td class="r">-${escapeHtml(formatMoney(discount, primaryCurrency))}</td>
+      </tr>`
+          : ""
+      }
       <tr class="grand">
         <td>TỔNG CỘNG / 合計</td>
         <td class="r">${escapeHtml(grandTotal)}</td>
       </tr>
+      ${
+        methodLabel
+          ? `<tr>
+        <td>Hình thức:</td>
+        <td class="r">${escapeHtml(methodLabel)}</td>
+      </tr>`
+          : ""
+      }
+      ${
+        typeof data.cashReceived === "number" && data.cashReceived > 0
+          ? `<tr>
+        <td>Khách đưa / お預り:</td>
+        <td class="r">${escapeHtml(formatMoney(data.cashReceived, primaryCurrency))}</td>
+      </tr>`
+          : ""
+      }
+      ${
+        typeof data.changeAmount === "number" && data.changeAmount >= 0 && typeof data.cashReceived === "number" && data.cashReceived > 0
+          ? `<tr>
+        <td>Tiền thối / お釣り:</td>
+        <td class="r">${escapeHtml(formatMoney(data.changeAmount, primaryCurrency))}</td>
+      </tr>`
+          : ""
+      }
     </table>
 
     <div class="center">

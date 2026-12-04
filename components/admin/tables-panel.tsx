@@ -23,6 +23,7 @@ import {
   Wallet,
   X,
 } from "lucide-react";
+import { CheckoutModal, type CheckoutResult } from "@/components/admin/checkout-modal";
 import { db, ensureFirebase, firebaseReady } from "@/lib/firebase";
 import { firebaseMessage } from "@/lib/firebase-error";
 import {
@@ -225,19 +226,43 @@ export function TablesPanel() {
   const selectedTable = tables.find((table) => table.id === selectedTableId) ?? null;
   const selectedOrders = selectedTable ? activeOrdersByTable.get(selectedTable.id) ?? [] : [];
 
-  const payTableBill = async (table: Table, tableOrders: Order[]) => {
+  const payTableBill = async (table: Table, tableOrders: Order[], checkout?: CheckoutResult) => {
     setPayingTableId(table.id);
     try {
       ensureFirebase();
+      let remainingDiscount = checkout?.discount ?? 0;
       await Promise.all(
-        tableOrders.map((order) =>
-          saveOrderState(
+        tableOrders.map((order, idx) => {
+          const servedItems = order.items.map((item) =>
+            item.status === "cancelled" ? item : { ...item, status: "served" as const },
+          );
+          const orderSub = servedItems
+            .filter((item) => item.status !== "cancelled")
+            .reduce(
+              (s, item) => s + (Number.isFinite(item.totalPrice) ? item.totalPrice : item.unitPrice * item.quantity),
+              0,
+            );
+          const appliedDiscount = Math.min(orderSub, remainingDiscount);
+          remainingDiscount = Math.max(0, remainingDiscount - appliedDiscount);
+          const orderPaid = Math.max(0, orderSub - appliedDiscount);
+
+          return saveOrderState(
             order.id,
             "completed",
-            order.items.map((item) => (item.status === "cancelled" ? item : { ...item, status: "served" })),
+            servedItems,
             "paid",
-          ),
-        ),
+            checkout
+              ? {
+                  discount: appliedDiscount,
+                  paidAmount: orderPaid,
+                  paymentMethod: checkout.paymentMethod,
+                  ...(idx === 0
+                    ? { cashReceived: checkout.cashReceived, changeAmount: checkout.changeAmount }
+                    : {}),
+                }
+              : undefined,
+          );
+        }),
       );
       try {
         await updateDoc(doc(db, "tables", table.id), {
@@ -849,8 +874,8 @@ export function TablesPanel() {
           productNameJaMap={productNameJaMap}
           table={selectedTable}
           onClose={() => setSelectedTableId(null)}
-          onPay={(shouldPrint) => {
-            if (shouldPrint) {
+          onPay={(checkout) => {
+            if (checkout.printReceipt) {
               const receiptLines = selectedOrders.flatMap((order) =>
                 order.items
                   .filter((item) => item.status !== "cancelled")
@@ -874,9 +899,13 @@ export function TablesPanel() {
                 paid: true,
                 cashierName: profile?.displayName,
                 defaultCurrency,
+                discount: checkout.discount,
+                paymentMethod: checkout.paymentMethod,
+                cashReceived: checkout.cashReceived,
+                changeAmount: checkout.changeAmount,
               });
             }
-            void payTableBill(selectedTable, selectedOrders);
+            void payTableBill(selectedTable, selectedOrders, checkout);
           }}
         />
       )}
@@ -925,8 +954,9 @@ function TableBillModal({
   cashierName?: string;
   busy: boolean;
   onClose: () => void;
-  onPay: (shouldPrint: boolean) => void;
+  onPay: (checkout: CheckoutResult) => void;
 }) {
+  const [checkoutOpen, setCheckoutOpen] = useState(false);
   const lines = orders.flatMap((order) =>
     order.items
       .filter((item) => item.status !== "cancelled")
@@ -939,11 +969,27 @@ function TableBillModal({
       })),
   );
   const totalQty = lines.reduce((sum, line) => sum + line.item.quantity, 0);
+  const rawSubtotal = lines.reduce((sum, line) => sum + line.item.totalPrice, 0);
+  const primaryCurrency = lines[0]?.currency ?? defaultCurrency;
   const grandTotal = formatCurrencyTotals(
     lines.map((line) => ({ amount: line.item.totalPrice, currency: line.currency })),
     defaultCurrency,
   );
   const notes = orders.map((order) => order.note?.trim()).filter(Boolean);
+
+  if (checkoutOpen) {
+    return (
+      <CheckoutModal
+        busy={busy}
+        currency={primaryCurrency}
+        dishCount={totalQty}
+        subtotal={rawSubtotal}
+        title={`Bàn ${table.tableNumber}`}
+        onClose={() => setCheckoutOpen(false)}
+        onConfirm={(result) => onPay(result)}
+      />
+    );
+  }
 
   return (
     <div
@@ -1044,18 +1090,10 @@ function TableBillModal({
                 In tạm tính K80
               </button>
               <button
-                className="rounded-xl bg-emerald-100 px-3.5 py-2 text-xs font-semibold text-emerald-800 hover:bg-emerald-200 disabled:opacity-50"
-                disabled={busy}
-                type="button"
-                onClick={() => onPay(false)}
-              >
-                {busy ? "Đang xử lý..." : "Thanh toán"}
-              </button>
-              <button
                 className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2 text-xs font-semibold text-white shadow-sm hover:bg-emerald-700 disabled:opacity-50"
                 disabled={busy}
                 type="button"
-                onClick={() => onPay(true)}
+                onClick={() => setCheckoutOpen(true)}
               >
                 <Printer className="h-4 w-4" />
                 {busy ? "Đang xử lý..." : "Thanh toán & In bill"}
