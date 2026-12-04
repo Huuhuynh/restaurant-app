@@ -1,10 +1,20 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { collection, deleteDoc, doc, onSnapshot, setDoc, updateDoc } from "firebase/firestore";
+import {
+  collection,
+  deleteDoc,
+  doc,
+  getDocs,
+  onSnapshot,
+  setDoc,
+  updateDoc,
+  writeBatch,
+  type DocumentReference,
+} from "firebase/firestore";
 import { useForm, type FieldPath, type UseFormReturn } from "react-hook-form";
 import type { ZodError } from "zod";
-import { ChefHat, Lock, Mail, Search, ShieldCheck, Trash2, Unlock, UserPlus, Users } from "lucide-react";
+import { AlertTriangle, ChefHat, Lock, Mail, Search, ShieldCheck, Trash2, Unlock, UserPlus, Users } from "lucide-react";
 import { createStaffAuthUser, db, ensureFirebase, firebaseReady } from "@/lib/firebase";
 import { firebaseMessage } from "@/lib/firebase-error";
 import { roleLabel } from "@/lib/labels";
@@ -39,6 +49,8 @@ export function UsersPanel() {
   );
   const [success, setSuccess] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [resetConfirmText, setResetConfirmText] = useState("");
+  const [resetting, setResetting] = useState(false);
   const form = useForm<StaffForm>({ defaultValues: emptyStaff });
 
   useEffect(() => {
@@ -389,6 +401,101 @@ export function UsersPanel() {
         <div className="rounded-2xl border border-dashed border-gray-200 bg-white py-12 text-center text-sm text-gray-500">
           Không có nhân viên nào phù hợp.
         </div>
+      )}
+
+      {/* Danger Zone: Wipe Demo Data (Keep Users Only) */}
+      {(currentUser?.role === "owner" || currentUser?.role === "admin") && (
+        <section className="rounded-2xl border border-red-200 bg-red-50/40 p-5 shadow-xs">
+          <div className="flex items-start gap-3">
+            <span className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-red-100 text-red-600">
+              <AlertTriangle className="h-5 w-5" />
+            </span>
+            <div className="min-w-0 flex-1">
+              <h3 className="text-sm font-bold text-red-900">Xóa toàn bộ dữ liệu demo để bắt đầu vận hành</h3>
+              <p className="mt-1 text-xs leading-relaxed text-red-800/90">
+                Thao tác này sẽ xóa sạch toàn bộ: <strong>Đơn hàng, Đặt bàn, Kho &amp; lịch sử kho, Bàn &amp; QR, Danh mục, Thực đơn</strong>.{" "}
+                <strong>Chỉ giữ lại tài khoản nhân viên (`users`)</strong> để bạn đăng nhập và thiết lập mới hoàn toàn.
+              </p>
+
+              <div className="mt-3 flex flex-wrap items-center gap-2">
+                <input
+                  className="w-48 rounded-xl border border-red-200 bg-white px-3 py-2 text-xs font-semibold text-gray-900 outline-none focus:border-red-500"
+                  placeholder='Nhập chữ "XOA" để xác nhận'
+                  value={resetConfirmText}
+                  onChange={(event) => setResetConfirmText(event.target.value)}
+                />
+                <button
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-red-600 px-4 py-2 text-xs font-bold text-white shadow-sm transition hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-50"
+                  disabled={resetting || resetConfirmText.trim().toUpperCase() !== "XOA"}
+                  type="button"
+                  onClick={async () => {
+                    if (
+                      !window.confirm(
+                        "Xác nhận xóa TOÀN BỘ dữ liệu demo (chỉ giữ lại tài khoản users)? Hành động này không thể hoàn tác.",
+                      )
+                    ) {
+                      return;
+                    }
+                    setResetting(true);
+                    setError(null);
+                    setSuccess(null);
+                    try {
+                      ensureFirebase();
+                      const collectionsToClear = [
+                        "orders",
+                        "reservations",
+                        "inventoryLogs",
+                        "inventory",
+                        "products",
+                        "categories",
+                      ] as const;
+
+                      const refsToDelete: DocumentReference[] = [];
+
+                      // Read tables + collect their tableQrs tokens first
+                      const tablesSnap = await getDocs(collection(db, "tables"));
+                      for (const docSnap of tablesSnap.docs) {
+                        refsToDelete.push(docSnap.ref);
+                        const qrToken = docSnap.data()?.qrToken;
+                        if (typeof qrToken === "string" && qrToken.trim()) {
+                          refsToDelete.push(doc(db, "tableQrs", qrToken.trim()));
+                        }
+                      }
+
+                      for (const colName of collectionsToClear) {
+                        const snap = await getDocs(collection(db, colName));
+                        for (const docSnap of snap.docs) {
+                          refsToDelete.push(docSnap.ref);
+                        }
+                      }
+
+                      // Commit in chunks of 400 (Firestore batch limit is 500)
+                      for (let i = 0; i < refsToDelete.length; i += 400) {
+                        const batch = writeBatch(db);
+                        for (const ref of refsToDelete.slice(i, i + 400)) {
+                          batch.delete(ref);
+                        }
+                        await batch.commit();
+                      }
+
+                      setResetConfirmText("");
+                      setSuccess(
+                        `Đã xóa sạch ${refsToDelete.length} dữ liệu demo! Tài khoản nhân viên (users) được giữ nguyên.`,
+                      );
+                    } catch (resetError) {
+                      setError(firebaseMessage(resetError));
+                    } finally {
+                      setResetting(false);
+                    }
+                  }}
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                  <span>{resetting ? "Đang xóa dữ liệu..." : "Xóa hết dữ liệu demo"}</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        </section>
       )}
     </div>
   );
