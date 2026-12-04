@@ -237,7 +237,7 @@ export function CustomerMenu() {
     };
   }, [isStaff, preselectedTableId, token]);
 
-  // Primary realtime listener for ALL unpaid orders of this QR table (works across reloads & devices)
+  // Primary realtime listener for ALL unpaid non-cancelled orders of this QR table
   useEffect(() => {
     if (!firebaseReady || !token) return;
     const unsub = onSnapshot(
@@ -245,6 +245,7 @@ export function CustomerMenu() {
       (snap) => {
         const list = snap.docs
           .map((docSnap) => ({ id: docSnap.id, ...docSnap.data() }) as Order)
+          .filter((order) => order.status !== "cancelled")
           .sort((a, b) => createdSeconds(a.createdAt ?? a.updatedAt) - createdSeconds(b.createdAt ?? b.updatedAt));
         setQueryTableOrders(list);
       },
@@ -309,7 +310,7 @@ export function CustomerMenu() {
       if (order.paymentStatus !== "paid") merged.set(order.id, order);
     }
     for (const order of queryTableOrders) {
-      if (order.paymentStatus !== "paid") merged.set(order.id, order);
+      if (order.paymentStatus !== "paid" && order.status !== "cancelled") merged.set(order.id, order);
     }
     return [...merged.values()].sort(
       (a, b) => createdSeconds(a.createdAt ?? a.updatedAt) - createdSeconds(b.createdAt ?? b.updatedAt),

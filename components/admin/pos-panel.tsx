@@ -525,6 +525,45 @@ export function PosPanel() {
     }
   };
 
+  const resetTableToEmpty = async () => {
+    if (currentOrders.length === 0) return;
+    const ok = window.confirm(
+      `Hủy toàn bộ ${currentOrders.length} đơn chưa thanh toán của ${targetLabel} và chuyển bàn về Trống?`,
+    );
+    if (!ok) return;
+    setPaying(true);
+    setFeedback(null);
+    setError(null);
+    try {
+      ensureFirebase();
+      await Promise.all(
+        currentOrders.map((order) =>
+          saveOrderState(
+            order.id,
+            "cancelled",
+            order.items.map((item) => ({ ...item, status: "cancelled" as const })),
+          ),
+        ),
+      );
+      if (!isTakeaway && selectedTable) {
+        try {
+          await updateDoc(doc(db, "tables", selectedTable.id), {
+            status: "available",
+            currentOrderId: deleteField(),
+          });
+        } catch {
+          // Ignore if cashier doesn't have table write permission.
+        }
+      }
+      setDiscountByTarget((prev) => ({ ...prev, [activeTargetId]: { mode: "percent", value: "" } }));
+      setFeedback(`Đã hủy đơn và chuyển ${targetLabel} về Trống.`);
+    } catch (resetError) {
+      setError(firebaseMessage(resetError));
+    } finally {
+      setPaying(false);
+    }
+  };
+
   const handleSelectTableCard = (targetId: string) => {
     if (selectedId === targetId) {
       // Second click on already-selected table jumps straight to Menu picker
@@ -1254,6 +1293,15 @@ export function PosPanel() {
                   Thanh toán & In bill
                 </button>
               </div>
+              <button
+                className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl border border-red-200 bg-red-50/70 px-3 py-2 text-xs font-semibold text-red-600 transition hover:bg-red-100 disabled:opacity-50"
+                disabled={paying}
+                type="button"
+                onClick={() => void resetTableToEmpty()}
+              >
+                <Trash2 className="h-3.5 w-3.5" />
+                Khách bỏ về · Hủy đơn &amp; Chuyển bàn trống
+              </button>
             </div>
           )}
         </aside>

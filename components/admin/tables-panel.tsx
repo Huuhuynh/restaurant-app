@@ -281,6 +281,37 @@ export function TablesPanel() {
     }
   };
 
+  const changeTableStatus = async (table: Table, nextStatus: Table["status"]) => {
+    const tableOrders = activeOrdersByTable.get(table.id) ?? [];
+    if (nextStatus === "available" && tableOrders.length > 0) {
+      const ok = window.confirm(
+        `Bàn ${table.tableNumber} đang có ${tableOrders.length} đơn chưa thanh toán. Chuyển sang Trống sẽ hủy toàn bộ đơn chưa thanh toán của khách cũ để khách mới quét QR không thấy món cũ. Tiếp tục?`,
+      );
+      if (!ok) return;
+    }
+    try {
+      ensureFirebase();
+      if (nextStatus === "available" && tableOrders.length > 0) {
+        await Promise.all(
+          tableOrders.map((order) =>
+            saveOrderState(
+              order.id,
+              "cancelled",
+              order.items.map((item) => ({ ...item, status: "cancelled" as const })),
+            ),
+          ),
+        );
+      }
+      await updateDoc(doc(db, "tables", table.id), {
+        status: nextStatus,
+        ...(nextStatus === "available" ? { currentOrderId: deleteField() } : {}),
+      });
+      setError(null);
+    } catch (updateError) {
+      setError(firebaseMessage(updateError));
+    }
+  };
+
   const saveTable = form.handleSubmit(async (values) => {
     form.clearErrors();
     const parsed = tableSchema.safeParse(values);
@@ -571,18 +602,7 @@ export function TablesPanel() {
                     aria-label={`Trạng thái bàn ${table.tableNumber}`}
                     className="rounded-lg border border-gray-200 bg-gray-50 px-2 py-1.5 text-xs font-medium text-gray-800 outline-none focus:border-orange-400"
                     value={effectiveStatus}
-                    onChange={(event) => {
-                      const status = event.target.value;
-                      try {
-                        ensureFirebase();
-                      } catch (updateError) {
-                        setError(firebaseMessage(updateError));
-                        return;
-                      }
-                      void updateDoc(doc(db, "tables", table.id), { status }).catch((updateError) =>
-                        setError(firebaseMessage(updateError)),
-                      );
-                    }}
+                    onChange={(event) => void changeTableStatus(table, event.target.value as Table["status"])}
                   >
                     <option value="available">Trống</option>
                     <option value="occupied">Có khách</option>
@@ -834,18 +854,7 @@ export function TablesPanel() {
                     aria-label={`Trạng thái bàn ${table.tableNumber}`}
                     className="rounded-lg border border-gray-200 bg-gray-50 px-2.5 py-1.5 text-xs font-medium text-gray-800 outline-none focus:border-orange-400"
                     value={effectiveStatus}
-                    onChange={(event) => {
-                      const status = event.target.value;
-                      try {
-                        ensureFirebase();
-                      } catch (updateError) {
-                        setError(firebaseMessage(updateError));
-                        return;
-                      }
-                      void updateDoc(doc(db, "tables", table.id), { status }).catch((updateError) =>
-                        setError(firebaseMessage(updateError)),
-                      );
-                    }}
+                    onChange={(event) => void changeTableStatus(table, event.target.value as Table["status"])}
                   >
                     <option value="available">Trống</option>
                     <option value="occupied">Có khách</option>
