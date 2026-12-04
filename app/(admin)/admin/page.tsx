@@ -1,11 +1,12 @@
 "use client";
 
 import { useState, type ComponentType } from "react";
-import { BarChart3, Boxes, CalendarClock, LayoutDashboard, QrCode, Receipt, Users, UtensilsCrossed } from "lucide-react";
+import { BarChart3, Boxes, CalendarClock, ClipboardList, LayoutDashboard, QrCode, Receipt, Users, UtensilsCrossed } from "lucide-react";
 import { InventoryPanel } from "@/components/admin/inventory-panel";
 import { MenuPanel } from "@/components/admin/menu-panel";
 import { OrdersPanel } from "@/components/admin/orders-panel";
 import { OverviewPanel } from "@/components/admin/overview-panel";
+import { PosPanel } from "@/components/admin/pos-panel";
 import { ReportsPanel } from "@/components/admin/reports-panel";
 import { ReservationsPanel } from "@/components/admin/reservations-panel";
 import { TablesPanel } from "@/components/admin/tables-panel";
@@ -16,10 +17,11 @@ import { roleLabel } from "@/lib/labels";
 import { useSession } from "@/lib/session";
 import type { User } from "@/types";
 
-type Tab = "overview" | "reservations" | "menu" | "tables" | "orders" | "inventory" | "reports" | "users";
+type Tab = "overview" | "pos" | "reservations" | "menu" | "tables" | "orders" | "inventory" | "reports" | "users";
 
 const tabs: { id: Tab; label: string; icon: ComponentType<{ className?: string }>; roles: User["role"][] }[] = [
   { id: "overview", label: "Tổng quan", icon: LayoutDashboard, roles: ["owner", "admin", "cashier"] },
+  { id: "pos", label: "Lên đơn", icon: ClipboardList, roles: ["owner", "admin", "cashier"] },
   { id: "reservations", label: "Đặt bàn", icon: CalendarClock, roles: ["owner", "admin", "cashier"] },
   { id: "menu", label: "Món", icon: UtensilsCrossed, roles: ["owner", "admin"] },
   { id: "tables", label: "Bàn", icon: QrCode, roles: ["owner", "admin", "cashier"] },
@@ -72,6 +74,7 @@ function AdminHome() {
           })}
         </nav>
         {current === "overview" && <OverviewPanel />}
+        {current === "pos" && <PosPanel />}
         {current === "reservations" && <ReservationsPanel />}
         {current === "menu" && <MenuPanel />}
         {current === "tables" && <TablesPanel />}
