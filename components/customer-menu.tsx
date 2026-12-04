@@ -18,16 +18,17 @@ import {
 } from "firebase/firestore";
 import {
   AlertTriangle,
+  ArrowLeft,
   Bell,
   CheckCircle2,
   ChevronDown,
   ChevronUp,
+  LayoutGrid,
   Minus,
   Plus,
   QrCode,
   Receipt,
   Search,
-  ShieldCheck,
   ShoppingBag,
   Utensils,
   UtensilsCrossed,
@@ -87,7 +88,8 @@ export function CustomerMenu() {
   const [staffTables, setStaffTables] = useState<Table[]>([]);
   const [staffOrders, setStaffOrders] = useState<Order[]>([]);
   const [staffTableFilter, setStaffTableFilter] = useState<StaffTableFilter>("all");
-  const [tablePickerExpanded, setTablePickerExpanded] = useState(true);
+  const [staffTableSearch, setStaffTableSearch] = useState("");
+  const [staffStep, setStaffStep] = useState<"tables" | "menu">(preselectedTableId ? "menu" : "tables");
   const [nowMs, setNowMs] = useState(0);
   const [table, setTable] = useState<Table | null>(null);
   const [cart, setCart] = useState<CartLine[]>([]);
@@ -393,12 +395,22 @@ export function CustomerMenu() {
   }, [staffOrdersByTable, staffTables]);
 
   const visibleStaffTables = useMemo(() => {
-    if (staffTableFilter === "all") return staffTables;
+    const q = staffTableSearch.trim().toLowerCase();
     return staffTables.filter((item) => {
-      const inUse = (staffOrdersByTable.get(item.id)?.length ?? 0) > 0 || item.status !== "available";
-      return staffTableFilter === "occupied" ? inUse : !inUse;
+      if (staffTableFilter !== "all") {
+        const inUse = (staffOrdersByTable.get(item.id)?.length ?? 0) > 0 || item.status !== "available";
+        if (staffTableFilter === "occupied" ? !inUse : inUse) return false;
+      }
+      if (
+        q &&
+        !item.tableNumber.toLowerCase().includes(q) &&
+        !item.tableName.toLowerCase().includes(q)
+      ) {
+        return false;
+      }
+      return true;
     });
-  }, [staffOrdersByTable, staffTableFilter, staffTables]);
+  }, [staffOrdersByTable, staffTableFilter, staffTableSearch, staffTables]);
 
   const summarizeStaffOrders = (list: Order[]) => {
     const entries: { amount: number; currency?: Currency }[] = [];
@@ -428,11 +440,20 @@ export function CustomerMenu() {
     );
   }
 
+  const showStaffTablesStep = Boolean(staffModeOrdering && profile && staffStep === "tables");
+  const selectedTableLabel = table
+    ? table.id === TAKEAWAY_TABLE.id
+      ? "Mang về"
+      : `Bàn ${table.tableNumber}`
+    : null;
+  const selectedTableOrders = table ? staffOrdersByTable.get(table.id) ?? [] : [];
+  const selectedTableSummary = summarizeStaffOrders(selectedTableOrders);
+
   return (
     <div className={`min-h-screen bg-[#FDFBF7] text-gray-900 ${canAddToCart ? "pb-28" : "pb-12"}`}>
       {/* Brand Header */}
       <header className="sticky top-0 z-20 border-b-2 border-[#F8D54B] bg-gradient-to-r from-[#8F1914] via-[#A62019] to-[#7A130F] text-white shadow-md">
-        <div className="mx-auto flex max-w-2xl items-center justify-between gap-3 px-4 py-3">
+        <div className="mx-auto flex max-w-4xl items-center justify-between gap-3 px-4 py-2.5">
           <div className="flex min-w-0 items-center gap-2.5">
             <Link
               aria-label="Trang chủ"
@@ -442,16 +463,16 @@ export function CustomerMenu() {
               <UtensilsCrossed className="h-5 w-5" />
             </Link>
             <div className="min-w-0">
-              <h1 className="truncate text-base font-extrabold tracking-tight text-white">
+              <h1 className="truncate text-sm font-extrabold tracking-tight text-white sm:text-base">
                 Him Lam Restaurants · ベトナム料理
               </h1>
               <p className="mt-0.5 truncate text-xs text-amber-100/90">
                 {canOrder && table ? (
                   <span className="inline-flex items-center gap-1 rounded-full bg-black/25 px-2 py-0.5 font-semibold text-[#F8D54B]">
-                    Bàn {table.tableNumber} · {table.tableName}
+                    {table.id === TAKEAWAY_TABLE.id ? "Mang về" : `Bàn ${table.tableNumber} · ${table.tableName}`}
                   </span>
                 ) : isStaff ? (
-                  "Chế độ nhân viên · Chọn bàn để lên đơn"
+                  `${profile?.displayName ?? "Nhân viên"} · ${profile ? roleLabel[profile.role] : ""}`
                 ) : (
                   "Thực đơn quán · Chỉ xem"
                 )}
@@ -459,70 +480,172 @@ export function CustomerMenu() {
             </div>
           </div>
 
-          {canAddToCart ? (
-            <button
-              className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-[#F8D54B] px-3 py-2 text-xs font-bold text-[#7A130F] shadow-sm transition active:scale-95 disabled:opacity-60"
-              disabled={count === 0}
-              type="button"
-              onClick={() => setCartOpen((prev) => !prev)}
-            >
-              <ShoppingBag className="h-4 w-4" />
-              <span>Giỏ ({count})</span>
-            </button>
-          ) : (
-            <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-white/15 px-2.5 py-1 text-xs font-semibold text-amber-100">
-              <QrCode className="h-3.5 w-3.5" />
-              Chỉ xem
-            </span>
-          )}
+          <div className="flex shrink-0 items-center gap-2">
+            {staffModeOrdering && profile && (
+              <Link
+                className="hidden rounded-xl bg-white/15 px-3 py-2 text-xs font-semibold text-amber-100 transition hover:bg-white/25 sm:inline-flex"
+                href={profile.role === "kitchen" ? "/kitchen" : "/admin"}
+              >
+                ← {profile.role === "kitchen" ? "Bếp" : profile.role === "cashier" ? "Thu ngân" : "Admin"}
+              </Link>
+            )}
+            {canAddToCart ? (
+              <button
+                className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-[#F8D54B] px-3 py-2 text-xs font-bold text-[#7A130F] shadow-sm transition active:scale-95 disabled:opacity-60"
+                disabled={count === 0}
+                type="button"
+                onClick={() => setCartOpen((prev) => !prev)}
+              >
+                <ShoppingBag className="h-4 w-4" />
+                <span>Giỏ ({count})</span>
+              </button>
+            ) : (
+              <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-white/15 px-2.5 py-1 text-xs font-semibold text-amber-100">
+                <QrCode className="h-3.5 w-3.5" />
+                Chỉ xem
+              </span>
+            )}
+          </div>
         </div>
 
-        {/* Sticky Search & Category Pills */}
-        {visibleCategories.length > 0 && (
-          <div className="border-t border-white/10 bg-[#FDFBF7]/95 text-gray-900 backdrop-blur">
-            <div className="mx-auto max-w-2xl space-y-2 px-4 py-2.5">
-              <div className="relative">
-                <Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-gray-400" />
-                <input
-                  className="w-full rounded-xl border border-amber-900/15 bg-white py-2 pr-3 pl-9 text-sm outline-none focus:border-[#9E1B16]"
-                  placeholder="Tìm món ăn / メニュー検索..."
-                  value={searchQuery}
-                  onChange={(event) => setSearchQuery(event.target.value)}
-                />
-              </div>
-              <div className="flex gap-1.5 overflow-x-auto pb-0.5">
+        {/* Staff 2-Step Bar: Phòng bàn | Thực đơn */}
+        {staffModeOrdering && profile && (
+          <div className="border-t border-white/15 bg-black/15">
+            <div className="mx-auto flex max-w-4xl items-center justify-between gap-2 px-4 py-2">
+              <div className="inline-flex rounded-xl bg-black/25 p-1">
                 <button
                   className={
-                    selectedCategory === "all"
-                      ? "shrink-0 rounded-full bg-[#9E1B16] px-3.5 py-1.5 text-xs font-bold text-white shadow-sm"
-                      : "shrink-0 rounded-full bg-white px-3.5 py-1.5 text-xs font-medium text-gray-700 ring-1 ring-amber-900/15 hover:bg-amber-50"
+                    staffStep === "tables"
+                      ? "inline-flex items-center gap-1.5 rounded-lg bg-[#F8D54B] px-3 py-1.5 text-xs font-bold text-[#7A130F] shadow-xs"
+                      : "inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold text-amber-100 hover:bg-white/10"
                   }
                   type="button"
-                  onClick={() => setSelectedCategory("all")}
+                  onClick={() => setStaffStep("tables")}
                 >
-                  Tất cả ({products.length})
+                  <LayoutGrid className="h-3.5 w-3.5" />
+                  <span>Phòng bàn ({staffTableStats.total})</span>
                 </button>
-                {visibleCategories.map((cat) => (
-                  <button
-                    className={
-                      selectedCategory === cat.id
-                        ? "shrink-0 rounded-full bg-[#9E1B16] px-3.5 py-1.5 text-xs font-bold text-white shadow-sm"
-                        : "shrink-0 rounded-full bg-white px-3.5 py-1.5 text-xs font-medium text-gray-700 ring-1 ring-amber-900/15 hover:bg-amber-50"
-                    }
-                    key={cat.id}
-                    type="button"
-                    onClick={() => setSelectedCategory(cat.id)}
-                  >
-                    {cat.name}
-                  </button>
-                ))}
+                <button
+                  className={
+                    staffStep === "menu"
+                      ? "inline-flex items-center gap-1.5 rounded-lg bg-[#F8D54B] px-3 py-1.5 text-xs font-bold text-[#7A130F] shadow-xs"
+                      : "inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold text-amber-100 hover:bg-white/10"
+                  }
+                  type="button"
+                  onClick={() => setStaffStep("menu")}
+                >
+                  <UtensilsCrossed className="h-3.5 w-3.5" />
+                  <span>
+                    Thực đơn{selectedTableLabel ? ` · ${selectedTableLabel}` : ""}
+                  </span>
+                </button>
               </div>
+
+              <Link
+                className="text-xs font-semibold text-amber-100 hover:underline sm:hidden"
+                href={profile.role === "kitchen" ? "/kitchen" : "/admin"}
+              >
+                ← {profile.role === "kitchen" ? "Bếp" : profile.role === "cashier" ? "Thu ngân" : "Admin"}
+              </Link>
             </div>
           </div>
         )}
+
+        {/* Sticky Sub-bar: Table Filter (when on Phòng bàn) OR Dish Search & Category Pills (when on Thực đơn) */}
+        {showStaffTablesStep ? (
+          <div className="border-t border-white/10 bg-[#FDFBF7]/95 text-gray-900 backdrop-blur">
+            <div className="mx-auto flex max-w-4xl flex-wrap items-center justify-between gap-2 px-4 py-2.5">
+              <div className="flex flex-wrap items-center gap-3 text-xs font-medium text-gray-700">
+                {(
+                  [
+                    { id: "all", label: `Tất cả (${staffTableStats.total})` },
+                    { id: "occupied", label: `Sử dụng (${staffTableStats.occupied})` },
+                    { id: "available", label: `Còn trống (${staffTableStats.available})` },
+                  ] as const
+                ).map((opt) => (
+                  <label className="inline-flex cursor-pointer items-center gap-1.5" key={opt.id}>
+                    <input
+                      checked={staffTableFilter === opt.id}
+                      className="h-4 w-4 accent-blue-600"
+                      name="customer-staff-table-filter"
+                      type="radio"
+                      onChange={() => setStaffTableFilter(opt.id)}
+                    />
+                    <span className={staffTableFilter === opt.id ? "font-semibold text-blue-700" : ""}>
+                      {opt.label}
+                    </span>
+                  </label>
+                ))}
+              </div>
+
+              <div className="flex items-center gap-2">
+                {staffTableStats.pendingQr > 0 && (
+                  <span className="inline-flex items-center gap-1 rounded-full border border-orange-300 bg-orange-50 px-2.5 py-1 text-[11px] font-semibold text-orange-700">
+                    <Bell className="h-3 w-3 text-orange-500" />
+                    QR ({staffTableStats.pendingQr})
+                  </span>
+                )}
+                {staffTables.length > 6 && (
+                  <div className="relative w-36 sm:w-48">
+                    <Search className="pointer-events-none absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2 text-gray-400" />
+                    <input
+                      className="w-full rounded-xl border border-gray-200 bg-white py-1.5 pr-2.5 pl-8 text-xs outline-none focus:border-blue-500"
+                      placeholder="Tìm bàn..."
+                      value={staffTableSearch}
+                      onChange={(event) => setStaffTableSearch(event.target.value)}
+                    />
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+        ) : (
+          visibleCategories.length > 0 && (
+            <div className="border-t border-white/10 bg-[#FDFBF7]/95 text-gray-900 backdrop-blur">
+              <div className="mx-auto max-w-4xl space-y-2 px-4 py-2">
+                <div className="relative">
+                  <Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-gray-400" />
+                  <input
+                    className="w-full rounded-xl border border-amber-900/15 bg-white py-1.5 pr-3 pl-9 text-sm outline-none focus:border-[#9E1B16]"
+                    placeholder="Tìm món ăn / メニュー検索..."
+                    value={searchQuery}
+                    onChange={(event) => setSearchQuery(event.target.value)}
+                  />
+                </div>
+                <div className="flex gap-1.5 overflow-x-auto pb-0.5">
+                  <button
+                    className={
+                      selectedCategory === "all"
+                        ? "shrink-0 rounded-full bg-[#9E1B16] px-3 py-1 text-xs font-bold text-white shadow-sm"
+                        : "shrink-0 rounded-full bg-white px-3 py-1 text-xs font-medium text-gray-700 ring-1 ring-amber-900/15 hover:bg-amber-50"
+                    }
+                    type="button"
+                    onClick={() => setSelectedCategory("all")}
+                  >
+                    Tất cả ({products.length})
+                  </button>
+                  {visibleCategories.map((cat) => (
+                    <button
+                      className={
+                        selectedCategory === cat.id
+                          ? "shrink-0 rounded-full bg-[#9E1B16] px-3 py-1 text-xs font-bold text-white shadow-sm"
+                          : "shrink-0 rounded-full bg-white px-3 py-1 text-xs font-medium text-gray-700 ring-1 ring-amber-900/15 hover:bg-amber-50"
+                      }
+                      key={cat.id}
+                      type="button"
+                      onClick={() => setSelectedCategory(cat.id)}
+                    >
+                      {cat.name}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
+          )
+        )}
       </header>
 
-      <main className="mx-auto max-w-2xl space-y-5 px-4 py-4">
+      <main className="mx-auto max-w-4xl space-y-4 px-4 py-4">
         {error && <p className="rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700">{error}</p>}
         {tableError && !isStaff && (
           <div className="flex items-start gap-3 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3.5 text-sm text-amber-900">
@@ -544,359 +667,337 @@ export function CustomerMenu() {
             </div>
           </div>
         )}
-        {staffModeOrdering && profile && (
-          <div className="space-y-3 rounded-2xl border border-blue-200/80 bg-white p-4 shadow-sm">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="inline-flex items-center gap-2 text-sm font-semibold text-blue-900">
-                <ShieldCheck className="h-4 w-4 text-blue-600" />
-                <span>
-                  Lên đơn giúp khách ({profile.displayName} · {roleLabel[profile.role]})
-                </span>
-              </div>
-              <div className="flex items-center gap-3">
-                {table && (
+
+        {/* STEP 1 (STAFF): FULL-SCREEN FLOOR PLAN */}
+        {showStaffTablesStep ? (
+          <section className="space-y-3">
+            {tableError && <p className="rounded-xl bg-amber-50 px-3 py-2 text-xs text-amber-700">{tableError}</p>}
+
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4">
+              {/* Mang về Tile */}
+              {(() => {
+                const takeawayOrders = staffOrdersByTable.get(TAKEAWAY_TABLE.id) ?? [];
+                const takeawayInUse = takeawayOrders.length > 0;
+                const selected = table?.id === TAKEAWAY_TABLE.id;
+                const stats = summarizeStaffOrders(takeawayOrders);
+                return (
                   <button
-                    className="inline-flex items-center gap-1 rounded-lg bg-blue-50 px-2.5 py-1 text-xs font-semibold text-blue-700 hover:bg-blue-100"
+                    className={`flex flex-col items-center justify-between rounded-2xl p-3 text-center shadow-xs transition ${
+                      selected
+                        ? "bg-blue-600 text-white shadow-md ring-2 ring-blue-600 ring-offset-1"
+                        : takeawayInUse
+                          ? "bg-sky-100/90 text-gray-900 hover:bg-sky-200/80"
+                          : "border border-gray-200/80 bg-white text-gray-800 hover:border-blue-300 hover:bg-gray-50"
+                    }`}
                     type="button"
-                    onClick={() => setTablePickerExpanded((prev) => !prev)}
+                    onClick={() => {
+                      setTable(TAKEAWAY_TABLE);
+                      setTableError(null);
+                      setStaffStep("menu");
+                    }}
                   >
-                    {tablePickerExpanded ? (
-                      <>
-                        Thu gọn bàn
-                        <ChevronUp className="h-3.5 w-3.5" />
-                      </>
-                    ) : (
-                      <>
-                        Đổi bàn ({table.id === TAKEAWAY_TABLE.id ? "Mang về" : `Bàn ${table.tableNumber}`})
-                        <ChevronDown className="h-3.5 w-3.5" />
-                      </>
-                    )}
-                  </button>
-                )}
-                <Link
-                  className="text-xs font-semibold text-[#9E1B16] hover:underline"
-                  href={profile.role === "kitchen" ? "/kitchen" : "/admin"}
-                >
-                  ← Về trang {profile.role === "kitchen" ? "Bếp" : profile.role === "cashier" ? "Thu ngân" : "Admin"}
-                </Link>
-              </div>
-            </div>
-
-            {tableError && <p className="text-xs text-amber-700">{tableError} Bạn vẫn có thể chọn bàn bên dưới:</p>}
-
-            {tablePickerExpanded && (
-              <>
-                {/* Radio Filter Bar */}
-                <div className="flex flex-wrap items-center justify-between gap-2 border-t border-gray-100 pt-3">
-                  <div className="flex flex-wrap items-center gap-4 text-xs font-medium text-gray-700">
-                    {(
-                      [
-                        { id: "all", label: `Tất cả (${staffTableStats.total})` },
-                        { id: "occupied", label: `Sử dụng (${staffTableStats.occupied})` },
-                        { id: "available", label: `Còn trống (${staffTableStats.available})` },
-                      ] as const
-                    ).map((opt) => (
-                      <label className="inline-flex cursor-pointer items-center gap-1.5" key={opt.id}>
-                        <input
-                          checked={staffTableFilter === opt.id}
-                          className="h-4 w-4 accent-blue-600"
-                          name="customer-staff-table-filter"
-                          type="radio"
-                          onChange={() => setStaffTableFilter(opt.id)}
-                        />
-                        <span className={staffTableFilter === opt.id ? "font-semibold text-blue-700" : ""}>
-                          {opt.label}
-                        </span>
-                      </label>
-                    ))}
-                  </div>
-
-                  {staffTableStats.pendingQr > 0 && (
-                    <span className="inline-flex items-center gap-1.5 rounded-full border border-orange-300 bg-orange-50 px-2.5 py-1 text-[11px] font-semibold text-orange-700">
-                      <Bell className="h-3 w-3 text-orange-500" />
-                      Gọi món qua QR ({staffTableStats.pendingQr})
-                    </span>
-                  )}
-                </div>
-
-                {/* Visual Floor Plan Grid */}
-                <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 md:grid-cols-4">
-                  {/* Mang về Tile */}
-                  {(() => {
-                    const takeawayOrders = staffOrdersByTable.get(TAKEAWAY_TABLE.id) ?? [];
-                    const takeawayInUse = takeawayOrders.length > 0;
-                    const selected = table?.id === TAKEAWAY_TABLE.id;
-                    const stats = summarizeStaffOrders(takeawayOrders);
-                    return (
-                      <button
-                        className={`flex flex-col items-center justify-between rounded-2xl p-2.5 text-center transition ${
+                    <div className="flex h-16 w-full flex-col items-center justify-center">
+                      <span
+                        className={`flex h-11 w-11 items-center justify-center rounded-xl ${
                           selected
-                            ? "bg-blue-600 text-white shadow-md ring-2 ring-blue-600 ring-offset-1"
+                            ? "bg-white/20 text-white"
                             : takeawayInUse
-                              ? "bg-sky-100/90 text-gray-900 hover:bg-sky-200/80"
-                              : "border border-gray-100 bg-white text-gray-800 hover:border-blue-200 hover:bg-gray-50"
+                              ? "bg-blue-600/15 text-blue-700"
+                              : "bg-sky-100 text-blue-500"
                         }`}
-                        type="button"
-                        onClick={() => {
-                          setTable(TAKEAWAY_TABLE);
-                          setTableError(null);
-                        }}
                       >
-                        <div className="flex h-16 w-full flex-col items-center justify-center">
-                          <span
-                            className={`flex h-10 w-10 items-center justify-center rounded-xl ${
-                              selected
-                                ? "bg-white/20 text-white"
-                                : takeawayInUse
-                                  ? "bg-blue-600/15 text-blue-700"
-                                  : "bg-sky-100 text-blue-500"
-                            }`}
-                          >
-                            <ShoppingBag className="h-5 w-5" />
-                          </span>
-                          {takeawayInUse && (
-                            <span
-                              className={`mt-1 text-[10px] font-bold ${
-                                selected ? "text-blue-100" : "text-blue-700"
-                              }`}
-                            >
-                              {stats.totalLabel}
-                            </span>
-                          )}
-                        </div>
-                        <span className="mt-1.5 text-xs font-bold uppercase">Mang về</span>
-                      </button>
-                    );
-                  })()}
-
-                  {/* Tables */}
-                  {visibleStaffTables.map((item) => {
-                    const list = staffOrdersByTable.get(item.id) ?? [];
-                    const inUse = list.length > 0 || item.status !== "available";
-                    const selected = table?.id === item.id;
-                    const hasPendingQr = list.some((o) => o.status === "pending");
-                    const stats = summarizeStaffOrders(list);
-                    const dur = formatElapsed(list, nowMs);
-
-                    return (
-                      <button
-                        className={`relative flex flex-col items-center justify-between rounded-2xl p-2.5 text-center transition ${
-                          selected
-                            ? "bg-blue-600 text-white shadow-md ring-2 ring-blue-600 ring-offset-1"
-                            : inUse
-                              ? "bg-sky-100/90 text-gray-900 hover:bg-sky-200/80"
-                              : "border border-gray-100 bg-white text-gray-800 hover:border-blue-200 hover:bg-gray-50"
-                        }`}
-                        key={item.id}
-                        type="button"
-                        onClick={() => {
-                          setTable(item);
-                          setTableError(null);
-                        }}
-                      >
-                        {hasPendingQr && (
-                          <span
-                            className="absolute top-1.5 right-1.5 flex h-4.5 w-4.5 items-center justify-center rounded-full bg-orange-500 text-white"
-                            title="Có đơn mới từ QR"
-                          >
-                            <Bell className="h-2.5 w-2.5" />
-                          </span>
-                        )}
-
-                        <div className="relative mt-0.5 flex h-16 w-full items-center justify-center">
-                          {/* Chairs */}
-                          <span
-                            className={`absolute top-0 left-[28%] h-1 w-5 rounded-full ${
-                              selected ? "bg-white/70" : inUse ? "bg-blue-400/70" : "bg-slate-300"
-                            }`}
-                          />
-                          <span
-                            className={`absolute top-0 right-[28%] h-1 w-5 rounded-full ${
-                              selected ? "bg-white/70" : inUse ? "bg-blue-400/70" : "bg-slate-300"
-                            }`}
-                          />
-                          <span
-                            className={`absolute bottom-0 left-[28%] h-1 w-5 rounded-full ${
-                              selected ? "bg-white/70" : inUse ? "bg-blue-400/70" : "bg-slate-300"
-                            }`}
-                          />
-                          <span
-                            className={`absolute right-[28%] bottom-0 h-1 w-5 rounded-full ${
-                              selected ? "bg-white/70" : inUse ? "bg-blue-400/70" : "bg-slate-300"
-                            }`}
-                          />
-                          <span
-                            className={`absolute top-1/2 left-0.5 h-6 w-1 -translate-y-1/2 rounded-full ${
-                              selected ? "bg-white/70" : inUse ? "bg-blue-400/70" : "bg-slate-300"
-                            }`}
-                          />
-                          <span
-                            className={`absolute top-1/2 right-0.5 h-6 w-1 -translate-y-1/2 rounded-full ${
-                              selected ? "bg-white/70" : inUse ? "bg-blue-400/70" : "bg-slate-300"
-                            }`}
-                          />
-
-                          {/* Table top */}
-                          <div
-                            className={`flex h-12 w-[82%] flex-col justify-between rounded-xl border-2 px-1.5 py-1 ${
-                              selected
-                                ? "border-white bg-blue-500/40 text-white"
-                                : inUse
-                                  ? "border-blue-500 bg-sky-50/70 text-gray-900"
-                                  : "border-slate-300 bg-white text-gray-400"
-                            }`}
-                          >
-                            {inUse && list.length > 0 ? (
-                              <>
-                                <div className="flex items-center justify-between gap-1 text-[10px] font-bold">
-                                  <span className="truncate">{stats.totalLabel}</span>
-                                  {dur && (
-                                    <span className={selected ? "text-blue-100" : "text-gray-600"}>{dur}</span>
-                                  )}
-                                </div>
-                                <div
-                                  className={`flex items-center gap-1.5 text-[10px] font-medium ${
-                                    selected ? "text-blue-100" : "text-gray-600"
-                                  }`}
-                                >
-                                  <span className="inline-flex items-center gap-0.5">
-                                    <Utensils className="h-2.5 w-2.5" />
-                                    {stats.dishCount}
-                                  </span>
-                                  <span>·</span>
-                                  <span className="inline-flex items-center gap-0.5">
-                                    <Receipt className="h-2.5 w-2.5" />
-                                    {stats.orderCount}
-                                  </span>
-                                </div>
-                              </>
-                            ) : null}
-                          </div>
-                        </div>
-
-                        <span className="mt-1.5 truncate text-xs font-bold uppercase">
-                          {item.tableName &&
-                          !item.tableName.toLowerCase().startsWith("bàn ") &&
-                          item.tableName.toLowerCase() !== item.tableNumber.toLowerCase()
-                            ? item.tableName
-                            : `BÀN ${item.tableNumber}`}
-                        </span>
-                      </button>
-                    );
-                  })}
-                </div>
-
-                {staffTables.length === 0 && (
-                  <p className="text-xs text-amber-700">Chưa có bàn nào đang mở. Hãy tạo hoặc mở bàn trong trang Admin.</p>
-                )}
-              </>
-            )}
-          </div>
-        )}
-
-        {trackedOrder ? (
-          <CustomerOrderStatusCard
-            order={trackedOrder}
-            onDismiss={() => {
-              setTrackedOrder(null);
-              setTrackedOrderId(null);
-              setOrderCode(null);
-              try {
-                window.sessionStorage.removeItem(`himlam_order_${token || "staff"}`);
-              } catch {
-                // Ignore
-              }
-            }}
-          />
-        ) : (
-          orderCode && (
-            <div className="flex items-start gap-3 rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3.5 text-sm text-emerald-900 shadow-sm">
-              <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-emerald-600" />
-              <div className="flex-1">
-                Đã gửi order <strong>{orderCode}</strong>! Bếp sẽ chế biến trong ít phút.
-                <button
-                  className="ml-2 font-bold text-emerald-700 underline"
-                  type="button"
-                  onClick={() => setOrderCode(null)}
-                >
-                  Đặt thêm món
-                </button>
-              </div>
-            </div>
-          )
-        )}
-
-        {displayedCategories.map((category) => (
-          <section key={category.id}>
-            <h2 className="mb-3 flex items-center gap-2 text-base font-extrabold text-[#8F1914]">
-              <span className="h-4 w-1 rounded-full bg-[#F8D54B]" />
-              {category.name}
-            </h2>
-            <div className="space-y-3">
-              {filteredProducts
-                .filter((product) => product.categoryId === category.id)
-                .map((product) => {
-                  const line = cart.find((item) => item.product.id === product.id);
-                  return (
-                    <div
-                      className={`flex items-center gap-3.5 rounded-2xl border bg-white p-3.5 shadow-sm transition ${
-                        line ? "border-amber-400 ring-2 ring-amber-100" : "border-amber-900/10"
-                      }`}
-                      key={product.id}
-                    >
-                      <ProductThumb name={product.name} url={product.imageUrl} />
-                      <div className="min-w-0 flex-1">
-                        <h3 className="text-[15px] font-bold leading-snug text-gray-900">{product.name}</h3>
-                        {product.nameJa && (
-                          <p className="mt-0.5 text-xs font-semibold text-amber-800/90 sm:text-sm">{product.nameJa}</p>
-                        )}
-                        {product.description && (
-                          <p className="mt-1 line-clamp-2 text-xs leading-relaxed text-gray-500">{product.description}</p>
-                        )}
-                        {product.descriptionJa && (
-                          <p className="line-clamp-1 text-xs text-gray-400">{product.descriptionJa}</p>
-                        )}
-                        <p className="mt-1.5 text-base font-extrabold text-[#9E1B16]">
-                          {formatMoney(product.price, product.currency)}
-                        </p>
-                      </div>
-                      {!product.isAvailable ? (
-                        <span className="shrink-0 rounded-full bg-gray-100 px-2.5 py-1 text-xs font-medium text-gray-400">
-                          Hết món
-                        </span>
-                      ) : !canAddToCart ? null : line ? (
-                        <div className="flex shrink-0 items-center gap-1.5">
-                          <QtyButton label="Giảm" onClick={() => changeQty(product, -1)}>
-                            <Minus className="h-4 w-4" />
-                          </QtyButton>
-                          <span className="w-6 text-center text-sm font-bold text-gray-900">{line.quantity}</span>
-                          <QtyButton label="Tăng" onClick={() => changeQty(product, 1)}>
-                            <Plus className="h-4 w-4" />
-                          </QtyButton>
-                        </div>
-                      ) : (
-                        <button
-                          className="inline-flex min-h-[40px] shrink-0 items-center gap-1 rounded-xl bg-[#9E1B16] px-3.5 py-2 text-xs font-bold text-white shadow-sm transition hover:bg-[#861612] active:scale-95"
-                          type="button"
-                          onClick={() => changeQty(product, 1)}
+                        <ShoppingBag className="h-5 w-5" />
+                      </span>
+                      {takeawayInUse && (
+                        <span
+                          className={`mt-1 text-[10px] font-bold ${selected ? "text-blue-100" : "text-blue-700"}`}
                         >
-                          <Plus className="h-4 w-4" />
-                          <span>Thêm</span>
-                        </button>
+                          {stats.totalLabel}
+                        </span>
                       )}
                     </div>
-                  );
-                })}
-            </div>
-          </section>
-        ))}
+                    <span className="mt-1.5 text-xs font-bold uppercase">Mang về</span>
+                  </button>
+                );
+              })()}
 
-        {displayedCategories.length === 0 && !error && (
-          <p className="rounded-2xl border border-dashed border-amber-200 bg-white py-12 text-center text-sm text-gray-500">
-            {products.length === 0
-              ? "Chưa có món. Thêm danh mục và món trong trang Admin."
-              : "Không tìm thấy món phù hợp."}
-          </p>
+              {/* Tables */}
+              {visibleStaffTables.map((item) => {
+                const list = staffOrdersByTable.get(item.id) ?? [];
+                const inUse = list.length > 0 || item.status !== "available";
+                const selected = table?.id === item.id;
+                const hasPendingQr = list.some((o) => o.status === "pending");
+                const stats = summarizeStaffOrders(list);
+                const dur = formatElapsed(list, nowMs);
+
+                return (
+                  <button
+                    className={`relative flex flex-col items-center justify-between rounded-2xl p-3 text-center shadow-xs transition ${
+                      selected
+                        ? "bg-blue-600 text-white shadow-md ring-2 ring-blue-600 ring-offset-1"
+                        : inUse
+                          ? "bg-sky-100/90 text-gray-900 hover:bg-sky-200/80"
+                          : "border border-gray-200/80 bg-white text-gray-800 hover:border-blue-300 hover:bg-gray-50"
+                    }`}
+                    key={item.id}
+                    type="button"
+                    onClick={() => {
+                      setTable(item);
+                      setTableError(null);
+                      setStaffStep("menu");
+                    }}
+                  >
+                    {hasPendingQr && (
+                      <span
+                        className="absolute top-1.5 right-1.5 flex h-5 w-5 items-center justify-center rounded-full bg-orange-500 text-white"
+                        title="Có đơn mới từ QR"
+                      >
+                        <Bell className="h-3 w-3" />
+                      </span>
+                    )}
+
+                    <div className="relative mt-0.5 flex h-16 w-full items-center justify-center">
+                      <span
+                        className={`absolute top-0 left-[28%] h-1 w-5 rounded-full ${
+                          selected ? "bg-white/70" : inUse ? "bg-blue-400/70" : "bg-slate-300"
+                        }`}
+                      />
+                      <span
+                        className={`absolute top-0 right-[28%] h-1 w-5 rounded-full ${
+                          selected ? "bg-white/70" : inUse ? "bg-blue-400/70" : "bg-slate-300"
+                        }`}
+                      />
+                      <span
+                        className={`absolute bottom-0 left-[28%] h-1 w-5 rounded-full ${
+                          selected ? "bg-white/70" : inUse ? "bg-blue-400/70" : "bg-slate-300"
+                        }`}
+                      />
+                      <span
+                        className={`absolute right-[28%] bottom-0 h-1 w-5 rounded-full ${
+                          selected ? "bg-white/70" : inUse ? "bg-blue-400/70" : "bg-slate-300"
+                        }`}
+                      />
+                      <span
+                        className={`absolute top-1/2 left-0.5 h-6 w-1 -translate-y-1/2 rounded-full ${
+                          selected ? "bg-white/70" : inUse ? "bg-blue-400/70" : "bg-slate-300"
+                        }`}
+                      />
+                      <span
+                        className={`absolute top-1/2 right-0.5 h-6 w-1 -translate-y-1/2 rounded-full ${
+                          selected ? "bg-white/70" : inUse ? "bg-blue-400/70" : "bg-slate-300"
+                        }`}
+                      />
+
+                      <div
+                        className={`flex h-12 w-[82%] flex-col justify-between rounded-xl border-2 px-1.5 py-1 ${
+                          selected
+                            ? "border-white bg-blue-500/40 text-white"
+                            : inUse
+                              ? "border-blue-500 bg-sky-50/70 text-gray-900"
+                              : "border-slate-300 bg-white text-gray-400"
+                        }`}
+                      >
+                        {inUse && list.length > 0 ? (
+                          <>
+                            <div className="flex items-center justify-between gap-1 text-[10px] font-bold">
+                              <span className="truncate">{stats.totalLabel}</span>
+                              {dur && (
+                                <span className={selected ? "text-blue-100" : "text-gray-600"}>{dur}</span>
+                              )}
+                            </div>
+                            <div
+                              className={`flex items-center gap-1.5 text-[10px] font-medium ${
+                                selected ? "text-blue-100" : "text-gray-600"
+                              }`}
+                            >
+                              <span className="inline-flex items-center gap-0.5">
+                                <Utensils className="h-2.5 w-2.5" />
+                                {stats.dishCount}
+                              </span>
+                              <span>·</span>
+                              <span className="inline-flex items-center gap-0.5">
+                                <Receipt className="h-2.5 w-2.5" />
+                                {stats.orderCount}
+                              </span>
+                            </div>
+                          </>
+                        ) : null}
+                      </div>
+                    </div>
+
+                    <span className="mt-1.5 truncate text-xs font-bold uppercase">
+                      {item.tableName &&
+                      !item.tableName.toLowerCase().startsWith("bàn ") &&
+                      item.tableName.toLowerCase() !== item.tableNumber.toLowerCase()
+                        ? item.tableName
+                        : `BÀN ${item.tableNumber}`}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+
+            {staffTables.length === 0 && (
+              <p className="rounded-xl bg-amber-50 p-4 text-center text-xs text-amber-700">
+                Chưa có bàn nào đang mở. Hãy tạo hoặc mở bàn trong trang Admin.
+              </p>
+            )}
+          </section>
+        ) : (
+          /* STEP 2 (STAFF MENU) OR CUSTOMER QR MENU */
+          <>
+            {/* Compact Active Table Bar for Staff */}
+            {staffModeOrdering && profile && (
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-blue-200 bg-blue-50/70 px-3.5 py-2 text-xs">
+                <div className="flex items-center gap-2 font-semibold text-blue-900">
+                  {table ? (
+                    <>
+                      <span className="rounded-md bg-blue-600 px-2 py-0.5 font-bold text-white">
+                        {selectedTableLabel}
+                      </span>
+                      {selectedTableOrders.length > 0 ? (
+                        <span className="text-blue-800">
+                          Đang có {selectedTableSummary.dishCount} món · {selectedTableSummary.totalLabel}
+                        </span>
+                      ) : (
+                        <span className="text-blue-700">Bàn trống · Chọn món bên dưới</span>
+                      )}
+                    </>
+                  ) : (
+                    <span className="text-amber-800">Chưa chọn bàn — hãy bấm chọn bàn để gửi đơn</span>
+                  )}
+                </div>
+                <button
+                  className="inline-flex items-center gap-1 rounded-lg bg-white px-2.5 py-1 font-bold text-blue-700 ring-1 ring-blue-200 transition hover:bg-blue-100"
+                  type="button"
+                  onClick={() => setStaffStep("tables")}
+                >
+                  <ArrowLeft className="h-3.5 w-3.5" />
+                  Đổi bàn
+                </button>
+              </div>
+            )}
+
+            {trackedOrder ? (
+              <CustomerOrderStatusCard
+                order={trackedOrder}
+                onDismiss={() => {
+                  setTrackedOrder(null);
+                  setTrackedOrderId(null);
+                  setOrderCode(null);
+                  try {
+                    window.sessionStorage.removeItem(`himlam_order_${token || "staff"}`);
+                  } catch {
+                    // Ignore
+                  }
+                }}
+              />
+            ) : (
+              orderCode && (
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-900 shadow-sm">
+                  <div className="flex items-center gap-2">
+                    <CheckCircle2 className="h-5 w-5 shrink-0 text-emerald-600" />
+                    <span>
+                      Đã gửi order <strong>{orderCode}</strong> xuống bếp!
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-3 text-xs font-bold">
+                    <button
+                      className="text-emerald-700 underline"
+                      type="button"
+                      onClick={() => setOrderCode(null)}
+                    >
+                      Đặt thêm món
+                    </button>
+                    {staffModeOrdering && (
+                      <button
+                        className="rounded-lg bg-blue-600 px-2.5 py-1.5 text-white hover:bg-blue-700"
+                        type="button"
+                        onClick={() => {
+                          setOrderCode(null);
+                          setStaffStep("tables");
+                        }}
+                      >
+                        ← Chọn bàn khác
+                      </button>
+                    )}
+                  </div>
+                </div>
+              )
+            )}
+
+            {displayedCategories.map((category) => (
+              <section key={category.id}>
+                <h2 className="mb-2 flex items-center gap-2 text-sm font-extrabold text-[#8F1914] sm:text-base">
+                  <span className="h-4 w-1 rounded-full bg-[#F8D54B]" />
+                  {category.name}
+                </h2>
+                <div className="grid gap-2.5 sm:grid-cols-2">
+                  {filteredProducts
+                    .filter((product) => product.categoryId === category.id)
+                    .map((product) => {
+                      const line = cart.find((item) => item.product.id === product.id);
+                      return (
+                        <div
+                          className={`flex items-center gap-2.5 rounded-2xl border bg-white p-2.5 shadow-xs transition ${
+                            line ? "border-amber-400 ring-2 ring-amber-100" : "border-amber-900/10"
+                          }`}
+                          key={product.id}
+                        >
+                          <ProductThumb name={product.name} url={product.imageUrl} />
+                          <div className="min-w-0 flex-1">
+                            <h3 className="line-clamp-2 text-sm font-bold leading-snug text-gray-900">
+                              {product.name}
+                            </h3>
+                            {product.nameJa && (
+                              <p className="truncate text-xs font-medium text-amber-800/90">{product.nameJa}</p>
+                            )}
+                            {product.description && (
+                              <p className="mt-0.5 line-clamp-1 text-[11px] text-gray-500">{product.description}</p>
+                            )}
+                            <p className="mt-1 text-sm font-extrabold text-[#9E1B16]">
+                              {formatMoney(product.price, product.currency)}
+                            </p>
+                          </div>
+                          {!product.isAvailable ? (
+                            <span className="shrink-0 rounded-full bg-gray-100 px-2 py-1 text-[11px] font-medium text-gray-400">
+                              Hết món
+                            </span>
+                          ) : !canAddToCart ? null : line ? (
+                            <div className="flex shrink-0 items-center gap-1">
+                              <QtyButton label="Giảm" onClick={() => changeQty(product, -1)}>
+                                <Minus className="h-3.5 w-3.5" />
+                              </QtyButton>
+                              <span className="w-5 text-center text-xs font-bold text-gray-900">{line.quantity}</span>
+                              <QtyButton label="Tăng" onClick={() => changeQty(product, 1)}>
+                                <Plus className="h-3.5 w-3.5" />
+                              </QtyButton>
+                            </div>
+                          ) : (
+                            <button
+                              className="inline-flex h-9 shrink-0 items-center gap-1 rounded-xl bg-[#9E1B16] px-3 text-xs font-bold text-white shadow-xs transition hover:bg-[#861612] active:scale-95"
+                              type="button"
+                              onClick={() => changeQty(product, 1)}
+                            >
+                              <Plus className="h-3.5 w-3.5" />
+                              <span>Thêm</span>
+                            </button>
+                          )}
+                        </div>
+                      );
+                    })}
+                </div>
+              </section>
+            ))}
+
+            {displayedCategories.length === 0 && !error && (
+              <p className="rounded-2xl border border-dashed border-amber-200 bg-white py-12 text-center text-sm text-gray-500">
+                {products.length === 0
+                  ? "Chưa có món. Thêm danh mục và món trong trang Admin."
+                  : "Không tìm thấy món phù hợp."}
+              </p>
+            )}
+          </>
         )}
       </main>
 
@@ -1127,7 +1228,7 @@ function QtyButton({ children, label, onClick }: { children: React.ReactNode; la
   return (
     <button
       aria-label={label}
-      className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#9E1B16] text-white shadow-sm transition hover:bg-[#861612] active:scale-95"
+      className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#9E1B16] text-white shadow-xs transition hover:bg-[#861612] active:scale-95"
       type="button"
       onClick={onClick}
     >
@@ -1140,8 +1241,8 @@ function ProductThumb({ url, name }: { url?: string; name: string }) {
   const [failedUrl, setFailedUrl] = useState<string | null>(null);
   if (!url || failedUrl === url) {
     return (
-      <div className="flex h-20 w-20 shrink-0 items-center justify-center rounded-xl bg-amber-50 text-amber-300">
-        <UtensilsCrossed className="h-7 w-7" />
+      <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-xl bg-amber-50 text-amber-300">
+        <UtensilsCrossed className="h-6 w-6" />
       </div>
     );
   }
@@ -1150,7 +1251,7 @@ function ProductThumb({ url, name }: { url?: string; name: string }) {
     // eslint-disable-next-line @next/next/no-img-element
     <img
       alt={name}
-      className="h-20 w-20 shrink-0 rounded-xl border border-amber-900/10 object-cover"
+      className="h-16 w-16 shrink-0 rounded-xl border border-amber-900/10 object-cover"
       referrerPolicy="no-referrer"
       src={url}
       onError={() => setFailedUrl(url)}
