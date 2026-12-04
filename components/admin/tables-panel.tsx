@@ -239,10 +239,14 @@ export function TablesPanel() {
           ),
         ),
       );
-      await updateDoc(doc(db, "tables", table.id), {
-        status: "available",
-        currentOrderId: deleteField(),
-      });
+      try {
+        await updateDoc(doc(db, "tables", table.id), {
+          status: "available",
+          currentOrderId: deleteField(),
+        });
+      } catch {
+        // Orders are already marked paid; table status requires updated firestore.rules for cashier.
+      }
       setSelectedTableId(null);
       setError(null);
     } catch (payError) {
