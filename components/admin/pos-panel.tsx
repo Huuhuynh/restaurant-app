@@ -89,9 +89,10 @@ export function PosPanel() {
   const [menuSearch, setMenuSearch] = useState("");
   const [selectedCategory, setSelectedCategory] = useState<string>("all");
 
-  // Draft carts keyed by tableId (or TAKEAWAY_ID)
+  // Draft carts & pending discount % keyed by tableId (or TAKEAWAY_ID)
   const [draftsByTarget, setDraftsByTarget] = useState<Record<string, DraftItem[]>>({});
   const [noteByTarget, setNoteByTarget] = useState<Record<string, string>>({});
+  const [discountPctByTarget, setDiscountPctByTarget] = useState<Record<string, string>>({});
 
   const [submitting, setSubmitting] = useState(false);
   const [paying, setPaying] = useState(false);
@@ -232,6 +233,7 @@ export function PosPanel() {
   const currentOrders = activeOrdersByTarget.get(activeTargetId) ?? [];
   const currentDraft = draftsByTarget[activeTargetId] ?? EMPTY_DRAFT;
   const currentNote = noteByTarget[activeTargetId] ?? "";
+  const currentDiscountPctStr = discountPctByTarget[activeTargetId] ?? "";
 
   const filteredProducts = useMemo(() => {
     const q = menuSearch.trim().toLowerCase();
@@ -280,6 +282,14 @@ export function PosPanel() {
   };
 
   const currentOrdersSummary = summarizeOrders(currentOrders);
+  const currentDiscountPct = Math.min(100, Math.max(0, Number(currentDiscountPctStr.replace(/[^\d.]/g, "")) || 0));
+  const currentDiscountAmount =
+    currentDiscountPct > 0
+      ? currentOrdersSummary.currency === "USD"
+        ? Math.round(currentOrdersSummary.rawTotal * currentDiscountPct) / 100
+        : Math.round((currentOrdersSummary.rawTotal * currentDiscountPct) / 100)
+      : 0;
+  const currentFinalTotal = Math.max(0, currentOrdersSummary.rawTotal - currentDiscountAmount);
 
   const draftSummary = useMemo(() => {
     const entries = currentDraft.map((item) => ({
@@ -426,8 +436,9 @@ export function PosPanel() {
         })),
     );
 
-  const printCurrentBill = (paid: boolean, checkout?: CheckoutResult) => {
+  const printCurrentBill = (paid: boolean, checkout?: CheckoutResult, tempDiscount?: number) => {
     if (currentOrders.length === 0) return;
+    const appliedDiscount = checkout ? checkout.discount : (tempDiscount ?? currentDiscountAmount);
     printK80Receipt({
       tableNumber: isTakeaway ? TAKEAWAY_NUMBER : selectedTable.tableNumber,
       tableName: !isTakeaway ? selectedTable?.tableName : undefined,
@@ -440,9 +451,9 @@ export function PosPanel() {
       paid,
       cashierName: profile?.displayName,
       defaultCurrency,
+      discount: appliedDiscount,
       ...(checkout
         ? {
-            discount: checkout.discount,
             paymentMethod: checkout.paymentMethod,
             cashReceived: checkout.cashReceived,
             changeAmount: checkout.changeAmount,
@@ -493,6 +504,7 @@ export function PosPanel() {
         }
       }
       setCheckoutOpen(false);
+      setDiscountPctByTarget((prev) => ({ ...prev, [activeTargetId]: "" }));
       setFeedback(
         `Đã thanh toán xong cho ${targetLabel}${
           checkout.changeAmount > 0
@@ -1116,10 +1128,65 @@ export function PosPanel() {
 
           {/* Sticky Bill Actions Footer */}
           {currentOrders.length > 0 && (
-            <div className="border-t border-gray-100 bg-gray-50/80 p-4 rounded-b-2xl space-y-2.5">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-semibold text-gray-600">Tổng tạm tính</span>
-                <span className="text-lg font-extrabold text-blue-700">{currentOrdersSummary.totalLabel}</span>
+            <div className="space-y-2.5 rounded-b-2xl border-t border-gray-100 bg-gray-50/80 p-4">
+              {/* Quick % Discount for Temp Bill & Checkout */}
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between gap-2 text-xs">
+                  <span className="font-semibold text-gray-600">Giảm giá bill (%)</span>
+                  <div className="relative w-20">
+                    <input
+                      className="w-full rounded-lg border border-gray-200 bg-white py-1 pr-6 pl-2 text-right text-xs font-bold text-gray-900 outline-none focus:border-blue-500"
+                      inputMode="numeric"
+                      placeholder="0"
+                      value={currentDiscountPctStr}
+                      onChange={(event) =>
+                        setDiscountPctByTarget((prev) => ({ ...prev, [activeTargetId]: event.target.value }))
+                      }
+                    />
+                    <span className="pointer-events-none absolute top-1/2 right-2 -translate-y-1/2 text-[11px] font-bold text-gray-400">
+                      %
+                    </span>
+                  </div>
+                </div>
+                <div className="flex flex-wrap items-center justify-between gap-1">
+                  <div className="flex flex-wrap gap-1">
+                    {[0, 5, 10, 15, 20].map((pct) => (
+                      <button
+                        className={
+                          currentDiscountPct === pct && (pct > 0 || !currentDiscountPctStr)
+                            ? "rounded-lg bg-blue-600 px-2 py-0.5 text-[11px] font-bold text-white"
+                            : "rounded-lg border border-gray-200 bg-white px-2 py-0.5 text-[11px] font-semibold text-gray-600 hover:bg-gray-100"
+                        }
+                        key={pct}
+                        type="button"
+                        onClick={() =>
+                          setDiscountPctByTarget((prev) => ({
+                            ...prev,
+                            [activeTargetId]: pct === 0 ? "" : String(pct),
+                          }))
+                        }
+                      >
+                        {pct}%
+                      </button>
+                    ))}
+                  </div>
+                  {currentDiscountAmount > 0 && (
+                    <span className="text-xs font-semibold text-amber-700">
+                      -{formatMoney(currentDiscountAmount, currentOrdersSummary.currency)}
+                    </span>
+                  )}
+                </div>
+              </div>
+
+              <div className="flex items-center justify-between border-t border-gray-200/70 pt-2">
+                <span className="text-xs font-semibold text-gray-600">
+                  {currentDiscountAmount > 0 ? "Sau giảm giá" : "Tổng tạm tính"}
+                </span>
+                <span className="text-lg font-extrabold text-blue-700">
+                  {currentDiscountAmount > 0
+                    ? formatMoney(currentFinalTotal, currentOrdersSummary.currency)
+                    : currentOrdersSummary.totalLabel}
+                </span>
               </div>
               <div className="grid grid-cols-2 gap-2">
                 <button
@@ -1150,10 +1217,12 @@ export function PosPanel() {
           busy={paying}
           currency={currentOrdersSummary.currency}
           dishCount={currentOrdersSummary.dishCount}
+          initialDiscountPercent={currentDiscountPctStr}
           subtotal={currentOrdersSummary.rawTotal}
           title={targetLabel}
           onClose={() => setCheckoutOpen(false)}
           onConfirm={confirmCheckout}
+          onPrintTemp={(modalDiscount) => printCurrentBill(false, undefined, modalDiscount)}
         />
       )}
     </div>

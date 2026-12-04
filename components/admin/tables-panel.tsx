@@ -957,6 +957,7 @@ function TableBillModal({
   onPay: (checkout: CheckoutResult) => void;
 }) {
   const [checkoutOpen, setCheckoutOpen] = useState(false);
+  const [discountPctInput, setDiscountPctInput] = useState("");
   const lines = orders.flatMap((order) =>
     order.items
       .filter((item) => item.status !== "cancelled")
@@ -971,11 +972,40 @@ function TableBillModal({
   const totalQty = lines.reduce((sum, line) => sum + line.item.quantity, 0);
   const rawSubtotal = lines.reduce((sum, line) => sum + line.item.totalPrice, 0);
   const primaryCurrency = lines[0]?.currency ?? defaultCurrency;
+  const discountPct = Math.min(100, Math.max(0, Number(discountPctInput.replace(/[^\d.]/g, "")) || 0));
+  const discountAmount =
+    discountPct > 0
+      ? primaryCurrency === "USD"
+        ? Math.round(rawSubtotal * discountPct) / 100
+        : Math.round((rawSubtotal * discountPct) / 100)
+      : 0;
+  const finalAfterDiscount = Math.max(0, rawSubtotal - discountAmount);
   const grandTotal = formatCurrencyTotals(
     lines.map((line) => ({ amount: line.item.totalPrice, currency: line.currency })),
     defaultCurrency,
   );
   const notes = orders.map((order) => order.note?.trim()).filter(Boolean);
+
+  const printTempBill = (appliedDiscount: number) =>
+    printK80Receipt({
+      tableNumber: table.tableNumber,
+      tableName: table.tableName,
+      orderCodes: orders.map((order) => order.orderCode),
+      lines: lines.map((line) => ({
+        name: line.item.productName,
+        nameJa: line.nameJa,
+        quantity: line.item.quantity,
+        unitPrice: line.item.unitPrice,
+        totalPrice: line.item.totalPrice,
+        currency: line.currency,
+        note: line.item.note,
+      })),
+      generalNote: notes.join(" · ") || undefined,
+      paid: false,
+      cashierName,
+      defaultCurrency,
+      discount: appliedDiscount,
+    });
 
   if (checkoutOpen) {
     return (
@@ -983,10 +1013,12 @@ function TableBillModal({
         busy={busy}
         currency={primaryCurrency}
         dishCount={totalQty}
+        initialDiscountPercent={discountPctInput}
         subtotal={rawSubtotal}
         title={`Bàn ${table.tableNumber}`}
         onClose={() => setCheckoutOpen(false)}
         onConfirm={(result) => onPay(result)}
+        onPrintTemp={(modalDiscount) => printTempBill(modalDiscount)}
       />
     );
   }
@@ -1057,34 +1089,61 @@ function TableBillModal({
           )}
 
           <div className="mt-4 space-y-3 rounded-xl bg-gray-50 px-4 py-3">
+            {/* Quick % Discount for Temp Bill & Checkout */}
+            <div className="space-y-1.5 border-b border-gray-200/70 pb-2.5">
+              <div className="flex items-center justify-between gap-2 text-xs">
+                <span className="font-semibold text-gray-600">Giảm giá bill (%)</span>
+                <div className="relative w-20">
+                  <input
+                    className="w-full rounded-lg border border-gray-200 bg-white py-1 pr-6 pl-2 text-right text-xs font-bold text-gray-900 outline-none focus:border-orange-500"
+                    inputMode="numeric"
+                    placeholder="0"
+                    value={discountPctInput}
+                    onChange={(event) => setDiscountPctInput(event.target.value)}
+                  />
+                  <span className="pointer-events-none absolute top-1/2 right-2 -translate-y-1/2 text-[11px] font-bold text-gray-400">
+                    %
+                  </span>
+                </div>
+              </div>
+              <div className="flex flex-wrap items-center justify-between gap-1">
+                <div className="flex flex-wrap gap-1">
+                  {[0, 5, 10, 15, 20].map((pct) => (
+                    <button
+                      className={
+                        discountPct === pct && (pct > 0 || !discountPctInput)
+                          ? "rounded-lg bg-orange-600 px-2 py-0.5 text-[11px] font-bold text-white"
+                          : "rounded-lg border border-gray-200 bg-white px-2 py-0.5 text-[11px] font-semibold text-gray-600 hover:bg-gray-100"
+                      }
+                      key={pct}
+                      type="button"
+                      onClick={() => setDiscountPctInput(pct === 0 ? "" : String(pct))}
+                    >
+                      {pct}%
+                    </button>
+                  ))}
+                </div>
+                {discountAmount > 0 && (
+                  <span className="text-xs font-semibold text-amber-700">
+                    -{formatMoney(discountAmount, primaryCurrency)}
+                  </span>
+                )}
+              </div>
+            </div>
+
             <div className="flex items-center justify-between">
-              <div className="text-xs text-gray-500">Tổng cộng ({totalQty} món)</div>
-              <div className="text-xl font-bold text-orange-600">{grandTotal}</div>
+              <div className="text-xs text-gray-500">
+                {discountAmount > 0 ? `Sau giảm giá (${totalQty} món)` : `Tổng cộng (${totalQty} món)`}
+              </div>
+              <div className="text-xl font-bold text-orange-600">
+                {discountAmount > 0 ? formatMoney(finalAfterDiscount, primaryCurrency) : grandTotal}
+              </div>
             </div>
             <div className="flex flex-wrap justify-end gap-2">
               <button
                 className="inline-flex items-center gap-1.5 rounded-xl bg-white px-3.5 py-2 text-xs font-semibold text-gray-700 ring-1 ring-gray-200 hover:bg-gray-100"
                 type="button"
-                onClick={() =>
-                  printK80Receipt({
-                    tableNumber: table.tableNumber,
-                    tableName: table.tableName,
-                    orderCodes: orders.map((order) => order.orderCode),
-                    lines: lines.map((line) => ({
-                      name: line.item.productName,
-                      nameJa: line.nameJa,
-                      quantity: line.item.quantity,
-                      unitPrice: line.item.unitPrice,
-                      totalPrice: line.item.totalPrice,
-                      currency: line.currency,
-                      note: line.item.note,
-                    })),
-                    generalNote: notes.join(" · ") || undefined,
-                    paid: false,
-                    cashierName,
-                    defaultCurrency,
-                  })
-                }
+                onClick={() => printTempBill(discountAmount)}
               >
                 <Printer className="h-4 w-4" />
                 In tạm tính K80

@@ -20,6 +20,8 @@ interface CheckoutModalProps {
   subtotal: number;
   currency: Currency;
   busy?: boolean;
+  initialDiscountPercent?: string;
+  onPrintTemp?: (discount: number) => void;
   onClose: () => void;
   onConfirm: (result: CheckoutResult) => Promise<void> | void;
 }
@@ -68,13 +70,18 @@ export function CheckoutModal({
   subtotal,
   currency,
   busy = false,
+  initialDiscountPercent = "",
+  onPrintTemp,
   onClose,
   onConfirm,
 }: CheckoutModalProps) {
   const [discountMode, setDiscountMode] = useState<"percent" | "amount">("percent");
-  const [discountInput, setDiscountInput] = useState("");
+  const [discountInput, setDiscountInput] = useState(initialDiscountPercent);
   const [paymentMethod, setPaymentMethod] = useState<NonNullable<Order["paymentMethod"]>>("cash");
-  const [cashInput, setCashInput] = useState(String(Math.round(subtotal)));
+  const [cashInput, setCashInput] = useState(() => {
+    const initDiscount = calcDiscountAmount(initialDiscountPercent, "percent", subtotal, currency);
+    return String(Math.round(Math.max(0, subtotal - initDiscount)));
+  });
 
   const discount = useMemo(
     () => calcDiscountAmount(discountInput, discountMode, subtotal, currency),
@@ -338,15 +345,29 @@ export function CheckoutModal({
               <Printer className="h-4 w-4" />
               <span>{busy ? "Đang xử lý..." : "Thanh toán & In bill K80"}</span>
             </button>
-            <button
-              className="flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-50 px-4 py-2.5 text-xs font-bold text-emerald-800 transition hover:bg-emerald-100 disabled:cursor-not-allowed disabled:opacity-50"
-              disabled={busy || isShort}
-              type="button"
-              onClick={() => handleSubmit(false)}
-            >
-              <CheckCircle2 className="h-4 w-4" />
-              <span>Xác nhận thanh toán (không in)</span>
-            </button>
+            <div className="grid grid-cols-2 gap-2">
+              {onPrintTemp && (
+                <button
+                  className="flex items-center justify-center gap-1.5 rounded-xl border border-gray-200 bg-white px-3 py-2.5 text-xs font-bold text-gray-700 transition hover:bg-gray-100"
+                  type="button"
+                  onClick={() => onPrintTemp(discount)}
+                >
+                  <Printer className="h-3.5 w-3.5" />
+                  <span>In tạm tính</span>
+                </button>
+              )}
+              <button
+                className={`flex items-center justify-center gap-1.5 rounded-xl bg-emerald-50 px-3 py-2.5 text-xs font-bold text-emerald-800 transition hover:bg-emerald-100 disabled:cursor-not-allowed disabled:opacity-50 ${
+                  onPrintTemp ? "" : "col-span-2"
+                }`}
+                disabled={busy || isShort}
+                type="button"
+                onClick={() => handleSubmit(false)}
+              >
+                <CheckCircle2 className="h-3.5 w-3.5" />
+                <span>Chốt (không in)</span>
+              </button>
+            </div>
           </div>
         </div>
       </div>
