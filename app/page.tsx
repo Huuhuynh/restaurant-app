@@ -256,66 +256,6 @@ export default function Home() {
           </section>
         )}
 
-        {/* Staff Workspace Section (only visible to signed-in staff) */}
-        {ready && profile && (
-          <section className="rounded-3xl border border-gray-200/80 bg-white p-6 shadow-sm">
-            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-gray-100 pb-4">
-              <div>
-                <h2 className="text-base font-bold text-gray-900">Khu vực vận hành nhân viên</h2>
-                <p className="text-xs text-gray-500">Xin chào {profile.displayName} · Chọn màn hình làm việc</p>
-              </div>
-            </div>
-
-            <div className="mt-4 grid gap-3 sm:grid-cols-3">
-              <Link
-                className="flex items-center gap-3.5 rounded-2xl border border-orange-100 bg-gradient-to-br from-white to-orange-50/80 p-4 transition hover:border-orange-300 hover:shadow-sm"
-                href="/customer"
-              >
-                <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-orange-500 text-white">
-                  <QrCode className="h-5 w-5" />
-                </span>
-                <div>
-                  <div className="font-bold text-gray-900">Menu Khách</div>
-                  <div className="text-xs text-gray-500">Đặt món tại bàn</div>
-                </div>
-              </Link>
-
-              {profile.role !== "cashier" && (
-                <Link
-                  className="flex items-center gap-3.5 rounded-2xl border border-emerald-100 bg-gradient-to-br from-white to-emerald-50/80 p-4 transition hover:border-emerald-300 hover:shadow-sm"
-                  href="/kitchen"
-                >
-                  <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-emerald-600 text-white">
-                    <ChefHat className="h-5 w-5" />
-                  </span>
-                  <div>
-                    <div className="font-bold text-gray-900">Màn hình Bếp</div>
-                    <div className="text-xs text-gray-500">Nhận & chế biến realtime</div>
-                  </div>
-                </Link>
-              )}
-
-              {profile.role !== "kitchen" && (
-                <Link
-                  className="flex items-center gap-3.5 rounded-2xl border border-blue-100 bg-gradient-to-br from-white to-blue-50/80 p-4 transition hover:border-blue-300 hover:shadow-sm"
-                  href="/admin"
-                >
-                  <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-blue-600 text-white">
-                    {profile.role === "cashier" ? <Wallet className="h-5 w-5" /> : <ShieldCheck className="h-5 w-5" />}
-                  </span>
-                  <div>
-                    <div className="font-bold text-gray-900">
-                      {profile.role === "cashier" ? "Quầy Thu ngân" : "Quản lý Admin"}
-                    </div>
-                    <div className="text-xs text-gray-500">
-                      {profile.role === "cashier" ? "Tổng quan, bàn, đơn, kho, báo cáo" : "Tổng quan, món, bàn, đơn"}
-                    </div>
-                  </div>
-                </Link>
-              )}
-            </div>
-          </section>
-        )}
       </main>
 
       {/* Footer */}
