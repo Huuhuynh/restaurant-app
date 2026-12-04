@@ -45,7 +45,7 @@ import {
   orderMatchesTable,
 } from "@/lib/format";
 import { orderStatusLabel, roleLabel } from "@/lib/labels";
-import { createOrderCode } from "@/lib/orders";
+import { createOrderCode, deriveOrderStatus, saveOrderState } from "@/lib/orders";
 import { useSession } from "@/lib/session";
 import type { Category, Currency, Order, OrderItem, Product, Table } from "@/types";
 
@@ -90,6 +90,8 @@ export function CustomerMenu() {
   const [staffTableFilter, setStaffTableFilter] = useState<StaffTableFilter>("all");
   const [staffTableSearch, setStaffTableSearch] = useState("");
   const [staffStep, setStaffStep] = useState<"tables" | "menu">(preselectedTableId ? "menu" : "tables");
+  const [billOpen, setBillOpen] = useState(false);
+  const [cancellingKey, setCancellingKey] = useState<string | null>(null);
   const [nowMs, setNowMs] = useState(0);
   const [table, setTable] = useState<Table | null>(null);
   const [cart, setCart] = useState<CartLine[]>([]);
@@ -217,7 +219,8 @@ export function CustomerMenu() {
       (snap) => {
         const activeList = snap.docs
           .map((docSnap) => ({ id: docSnap.id, ...docSnap.data() }) as Order)
-          .filter((order) => order.status !== "cancelled" && order.paymentStatus !== "paid");
+          .filter((order) => order.status !== "cancelled" && order.paymentStatus !== "paid")
+          .sort((a, b) => createdSeconds(a.createdAt ?? a.updatedAt) - createdSeconds(b.createdAt ?? b.updatedAt));
         setStaffOrders(activeList);
       },
       () => setStaffOrders([]),
@@ -335,10 +338,34 @@ export function CustomerMenu() {
       setCart([]);
       setCartOpen(false);
       setNote("");
+      if (staffModeOrdering) setBillOpen(true);
     } catch (submitError) {
       setError(firebaseMessage(submitError));
     } finally {
       setSubmitting(false);
+    }
+  };
+
+  const cancelPendingDish = async (order: Order, itemIndex: number) => {
+    const targetItem = order.items[itemIndex];
+    if (!targetItem || targetItem.status !== "pending") return;
+    if (!window.confirm(`Hủy món "${targetItem.productName}" (${targetItem.quantity}×) khỏi ${selectedTableLabel ?? "bàn này"}?`)) {
+      return;
+    }
+    const key = `${order.id}:${itemIndex}`;
+    setCancellingKey(key);
+    setError(null);
+    try {
+      ensureFirebase();
+      const nextItems = order.items.map((item, idx) =>
+        idx === itemIndex ? { ...item, status: "cancelled" as const } : item,
+      );
+      const nextStatus = deriveOrderStatus(nextItems, order.status);
+      await saveOrderState(order.id, nextStatus, nextItems);
+    } catch (cancelError) {
+      setError(firebaseMessage(cancelError));
+    } finally {
+      setCancellingKey(null);
     }
   };
 
@@ -693,6 +720,7 @@ export function CustomerMenu() {
                     onClick={() => {
                       setTable(TAKEAWAY_TABLE);
                       setTableError(null);
+                      setBillOpen(takeawayOrders.length > 0);
                       setStaffStep("menu");
                     }}
                   >
@@ -744,6 +772,7 @@ export function CustomerMenu() {
                     onClick={() => {
                       setTable(item);
                       setTableError(null);
+                      setBillOpen(list.length > 0);
                       setStaffStep("menu");
                     }}
                   >
@@ -846,39 +875,138 @@ export function CustomerMenu() {
         ) : (
           /* STEP 2 (STAFF MENU) OR CUSTOMER QR MENU */
           <>
-            {/* Compact Active Table Bar for Staff */}
+            {/* Compact Active Table Bar + Full Table Bill for Staff */}
             {staffModeOrdering && profile && (
-              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-blue-200 bg-blue-50/70 px-3.5 py-2 text-xs">
-                <div className="flex items-center gap-2 font-semibold text-blue-900">
-                  {table ? (
-                    <>
-                      <span className="rounded-md bg-blue-600 px-2 py-0.5 font-bold text-white">
-                        {selectedTableLabel}
-                      </span>
-                      {selectedTableOrders.length > 0 ? (
-                        <span className="text-blue-800">
-                          Đang có {selectedTableSummary.dishCount} món · {selectedTableSummary.totalLabel}
+              <div className="overflow-hidden rounded-2xl border border-blue-200 bg-white shadow-xs">
+                <div className="flex flex-wrap items-center justify-between gap-2 bg-blue-50/80 px-3.5 py-2.5 text-xs">
+                  <div className="flex flex-wrap items-center gap-2 font-semibold text-blue-900">
+                    {table ? (
+                      <>
+                        <span className="rounded-md bg-blue-600 px-2 py-0.5 font-bold text-white">
+                          {selectedTableLabel}
                         </span>
-                      ) : (
-                        <span className="text-blue-700">Bàn trống · Chọn món bên dưới</span>
-                      )}
-                    </>
-                  ) : (
-                    <span className="text-amber-800">Chưa chọn bàn — hãy bấm chọn bàn để gửi đơn</span>
-                  )}
+                        {selectedTableOrders.length > 0 ? (
+                          <span className="text-blue-800">
+                            {selectedTableSummary.dishCount} món ({selectedTableOrders.length} lần gọi) ·{" "}
+                            <strong className="text-blue-950">{selectedTableSummary.totalLabel}</strong>
+                          </span>
+                        ) : (
+                          <span className="text-blue-700">Bàn trống · Chọn món bên dưới</span>
+                        )}
+                      </>
+                    ) : (
+                      <span className="text-amber-800">Chưa chọn bàn — hãy bấm chọn bàn để gửi đơn</span>
+                    )}
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    {selectedTableOrders.length > 0 && (
+                      <button
+                        className="inline-flex items-center gap-1 rounded-lg bg-blue-600 px-2.5 py-1 font-bold text-white transition hover:bg-blue-700"
+                        type="button"
+                        onClick={() => setBillOpen((prev) => !prev)}
+                      >
+                        <Receipt className="h-3.5 w-3.5" />
+                        <span>{billOpen ? "Thu gọn bill" : `Xem bill (${selectedTableSummary.dishCount})`}</span>
+                        {billOpen ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
+                      </button>
+                    )}
+                    <button
+                      className="inline-flex items-center gap-1 rounded-lg bg-white px-2.5 py-1 font-bold text-blue-700 ring-1 ring-blue-200 transition hover:bg-blue-100"
+                      type="button"
+                      onClick={() => setStaffStep("tables")}
+                    >
+                      <ArrowLeft className="h-3.5 w-3.5" />
+                      Đổi bàn
+                    </button>
+                  </div>
                 </div>
-                <button
-                  className="inline-flex items-center gap-1 rounded-lg bg-white px-2.5 py-1 font-bold text-blue-700 ring-1 ring-blue-200 transition hover:bg-blue-100"
-                  type="button"
-                  onClick={() => setStaffStep("tables")}
-                >
-                  <ArrowLeft className="h-3.5 w-3.5" />
-                  Đổi bàn
-                </button>
+
+                {billOpen && selectedTableOrders.length > 0 && (
+                  <div className="divide-y divide-gray-100 border-t border-blue-100 px-3.5 py-2.5">
+                    {selectedTableOrders.map((order, roundIdx) => (
+                      <div className="py-2 first:pt-0 last:pb-0" key={order.id}>
+                        <div className="mb-1.5 flex items-center justify-between text-[11px]">
+                          <span className="font-bold text-gray-700">
+                            Lần {roundIdx + 1} · {order.orderCode}
+                          </span>
+                          <span
+                            className={
+                              order.status === "pending"
+                                ? "rounded-full bg-orange-100 px-2 py-0.5 font-semibold text-orange-700"
+                                : "rounded-full bg-emerald-100 px-2 py-0.5 font-semibold text-emerald-700"
+                            }
+                          >
+                            {order.status === "pending" ? "Chưa làm · Có thể hủy" : orderStatusLabel[order.status]}
+                          </span>
+                        </div>
+
+                        <div className="divide-y divide-gray-100 rounded-xl bg-gray-50/80 px-2.5">
+                          {order.items.map((item, itemIdx) => {
+                            const isCancelled = item.status === "cancelled";
+                            const canCancelItem = item.status === "pending";
+                            const isBusy = cancellingKey === `${order.id}:${itemIdx}`;
+                            return (
+                              <div
+                                className="flex items-center justify-between gap-2 py-2 text-xs"
+                                key={`${item.productId}-${itemIdx}`}
+                              >
+                                <div className="min-w-0 flex-1">
+                                  <div className={isCancelled ? "text-gray-400 line-through" : "font-semibold text-gray-900"}>
+                                    <span className="mr-1 font-bold text-[#9E1B16]">{item.quantity}×</span>
+                                    {item.productName}
+                                  </div>
+                                  {item.productNameJa && (
+                                    <div className={`text-[11px] ${isCancelled ? "text-gray-400 line-through" : "text-amber-800/80"}`}>
+                                      {item.productNameJa}
+                                    </div>
+                                  )}
+                                  {item.note && (
+                                    <div className="text-[11px] text-amber-700">Ghi chú: {item.note}</div>
+                                  )}
+                                </div>
+
+                                <div className="flex shrink-0 items-center gap-2">
+                                  {isCancelled ? (
+                                    <span className="rounded-full bg-red-50 px-2 py-0.5 text-[10px] font-bold text-red-600">
+                                      Đã hủy
+                                    </span>
+                                  ) : (
+                                    <>
+                                      <span className="font-bold text-gray-800">
+                                        {formatMoney(item.totalPrice, item.currency ?? order.currency ?? defaultCurrency)}
+                                      </span>
+                                      {canCancelItem && (
+                                        <button
+                                          className="rounded-lg border border-red-200 bg-red-50 px-2 py-1 text-[11px] font-bold text-red-600 transition hover:bg-red-100 disabled:opacity-50"
+                                          disabled={isBusy}
+                                          type="button"
+                                          onClick={() => void cancelPendingDish(order, itemIdx)}
+                                        >
+                                          {isBusy ? "Đang hủy..." : "Hủy món"}
+                                        </button>
+                                      )}
+                                    </>
+                                  )}
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    ))}
+
+                    <div className="mt-2 flex items-center justify-between pt-2.5 text-sm">
+                      <span className="font-semibold text-gray-600">
+                        Tổng bill {selectedTableLabel} ({selectedTableSummary.dishCount} món)
+                      </span>
+                      <span className="text-base font-extrabold text-blue-700">{selectedTableSummary.totalLabel}</span>
+                    </div>
+                  </div>
+                )}
               </div>
             )}
 
-            {trackedOrder ? (
+            {!staffModeOrdering && trackedOrder ? (
               <CustomerOrderStatusCard
                 order={trackedOrder}
                 onDismiss={() => {

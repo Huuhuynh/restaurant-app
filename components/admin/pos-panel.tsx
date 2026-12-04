@@ -37,7 +37,7 @@ import {
   orderMatchesTable,
 } from "@/lib/format";
 import { itemStatusLabel } from "@/lib/labels";
-import { createOrderCode, saveOrderState } from "@/lib/orders";
+import { createOrderCode, deriveOrderStatus, saveOrderState } from "@/lib/orders";
 import { printK80Receipt } from "@/lib/print-receipt";
 import { useSession } from "@/lib/session";
 import type { Category, Currency, Order, OrderItem, Product, Table } from "@/types";
@@ -94,6 +94,7 @@ export function PosPanel() {
 
   const [submitting, setSubmitting] = useState(false);
   const [paying, setPaying] = useState(false);
+  const [cancellingKey, setCancellingKey] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(
     firebaseReady ? null : firebaseMessage({ code: "auth/invalid-api-key" }),
@@ -318,6 +319,30 @@ export function PosPanel() {
   const clearDraft = () => {
     setDraftsByTarget((prev) => ({ ...prev, [activeTargetId]: [] }));
     setNoteByTarget((prev) => ({ ...prev, [activeTargetId]: "" }));
+  };
+
+  const cancelPendingDish = async (order: Order, itemIndex: number) => {
+    const targetItem = order.items[itemIndex];
+    if (!targetItem || targetItem.status !== "pending") return;
+    if (!window.confirm(`Hủy món "${targetItem.productName}" (${targetItem.quantity}×) khỏi ${targetLabel}?`)) {
+      return;
+    }
+    const key = `${order.id}:${itemIndex}`;
+    setCancellingKey(key);
+    setError(null);
+    try {
+      ensureFirebase();
+      const nextItems = order.items.map((item, idx) =>
+        idx === itemIndex ? { ...item, status: "cancelled" as const } : item,
+      );
+      const nextStatus = deriveOrderStatus(nextItems, order.status);
+      await saveOrderState(order.id, nextStatus, nextItems);
+      setFeedback(`Đã hủy món "${targetItem.productName}" — bill và bếp đã được cập nhật.`);
+    } catch (cancelError) {
+      setError(firebaseMessage(cancelError));
+    } finally {
+      setCancellingKey(null);
+    }
   };
 
   const sendDraftToKitchen = async () => {
@@ -963,10 +988,12 @@ export function PosPanel() {
                 <div className="text-xs font-bold uppercase tracking-wide text-gray-500">
                   Món đã gọi tại {targetLabel}
                 </div>
-                {currentOrders.map((order) => (
+                {currentOrders.map((order, roundIdx) => (
                   <div className="rounded-xl border border-gray-100 bg-gray-50/80 p-3" key={order.id}>
                     <div className="mb-1.5 flex items-center justify-between text-[11px]">
-                      <span className="font-bold text-gray-700">{order.orderCode}</span>
+                      <span className="font-bold text-gray-700">
+                        Lần {roundIdx + 1} · {order.orderCode}
+                      </span>
                       <span
                         className={
                           order.status === "pending"
@@ -974,7 +1001,7 @@ export function PosPanel() {
                             : "rounded-full bg-emerald-100 px-2 py-0.5 font-semibold text-emerald-700"
                         }
                       >
-                        {order.status === "pending" ? "Chờ bếp nhận" : "Bếp đã nhận"}
+                        {order.status === "pending" ? "Chưa làm · Có thể hủy" : "Bếp đã nhận"}
                       </span>
                     </div>
 
@@ -983,9 +1010,11 @@ export function PosPanel() {
                         const currency =
                           productCurrencyMap.get(item.productId) ?? item.currency ?? order.currency ?? defaultCurrency;
                         const cancelled = item.status === "cancelled";
+                        const canCancelItem = item.status === "pending";
+                        const isBusy = cancellingKey === `${order.id}:${index}`;
                         return (
                           <div
-                            className={`flex items-start justify-between gap-2 py-1.5 text-xs ${
+                            className={`flex items-center justify-between gap-2 py-1.5 text-xs ${
                               cancelled ? "text-gray-400 line-through" : "text-gray-800"
                             }`}
                             key={`${item.productId}-${index}`}
@@ -1002,9 +1031,21 @@ export function PosPanel() {
                                 <div className="text-[11px] text-amber-700">Ghi chú: {item.note}</div>
                               )}
                             </div>
-                            <span className="whitespace-nowrap font-semibold text-gray-700">
-                              {formatMoney(item.totalPrice, currency)}
-                            </span>
+                            <div className="flex shrink-0 items-center gap-2">
+                              <span className="whitespace-nowrap font-semibold text-gray-700">
+                                {formatMoney(item.totalPrice, currency)}
+                              </span>
+                              {canCancelItem && (
+                                <button
+                                  className="rounded-lg border border-red-200 bg-red-50 px-2 py-0.5 text-[11px] font-bold text-red-600 transition hover:bg-red-100 disabled:opacity-50"
+                                  disabled={isBusy}
+                                  type="button"
+                                  onClick={() => void cancelPendingDish(order, index)}
+                                >
+                                  {isBusy ? "..." : "Hủy món"}
+                                </button>
+                              )}
+                            </div>
                           </div>
                         );
                       })}
