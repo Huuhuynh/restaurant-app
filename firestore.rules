@@ -16,8 +16,20 @@ service cloud.firestore {
         && userDoc().role in roles;
     }
 
+    function isOwner() {
+      return isActiveStaff(['owner']);
+    }
+
     function isOwnerOrAdmin() {
       return isActiveStaff(['owner', 'admin']);
+    }
+
+    function isCashierOrAdmin() {
+      return isActiveStaff(['owner', 'admin', 'cashier']);
+    }
+
+    function isKitchen() {
+      return isActiveStaff(['kitchen']);
     }
 
     function isStaff() {
@@ -118,11 +130,21 @@ service cloud.firestore {
             request.resource.data.tableNumber
           )
         );
-      allow update, delete: if isStaff();
+      allow update: if isCashierOrAdmin()
+        || (
+          isKitchen()
+          && resource.data.paymentStatus == 'unpaid'
+          && request.resource.data.paymentStatus == 'unpaid'
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'status', 'items', 'subtotal', 'totalAmount', 'updatedAt'
+          ])
+        );
+      allow delete: if isOwnerOrAdmin();
     }
 
     match /reservations/{id} {
-      allow read, update, delete: if isStaff();
+      allow read, update: if isCashierOrAdmin();
+      allow delete: if isOwnerOrAdmin();
       allow create: if request.resource.data.status == 'pending'
         && request.resource.data.reservationCode is string
         && request.resource.data.customerName is string
@@ -143,11 +165,11 @@ service cloud.firestore {
     }
 
     match /inventory/{id} {
-      allow read: if isStaff();
+      allow read: if isCashierOrAdmin();
       allow create, delete: if isOwnerOrAdmin();
       allow update: if isOwnerOrAdmin()
         || (
-          isStaff()
+          isCashierOrAdmin()
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['quantity', 'updatedAt'])
           && request.resource.data.quantity is number
           && request.resource.data.quantity >= 0
@@ -155,13 +177,25 @@ service cloud.firestore {
     }
 
     match /inventoryLogs/{id} {
-      allow read, create: if isStaff();
+      allow read, create: if isCashierOrAdmin();
       allow update, delete: if isOwnerOrAdmin();
     }
 
     match /users/{id} {
-      allow read: if isSignedIn() && (request.auth.uid == id || isStaff());
-      allow write: if isOwnerOrAdmin();
+      allow read: if isSignedIn() && (request.auth.uid == id || isOwnerOrAdmin());
+      allow create: if isOwner()
+        || (isOwnerOrAdmin() && request.resource.data.role != 'owner');
+      allow update: if isOwner()
+        || (
+          isOwnerOrAdmin()
+          && resource.data.role != 'owner'
+          && request.resource.data.role != 'owner'
+        );
+      allow delete: if request.auth.uid != id
+        && (
+          isOwner()
+          || (isOwnerOrAdmin() && resource.data.role != 'owner')
+        );
     }
   }
 }
