@@ -52,6 +52,16 @@ function quickDenominations(total: number, currency: Currency): number[] {
   return [...candidates].sort((a, b) => a - b).slice(0, 5);
 }
 
+function calcDiscountAmount(raw: string, mode: "percent" | "amount", subtotal: number, currency: Currency) {
+  const parsed = Number(raw.replace(/[^\d.]/g, ""));
+  if (!Number.isFinite(parsed) || parsed <= 0) return 0;
+  if (mode === "percent") {
+    const pct = Math.min(100, parsed);
+    return currency === "USD" ? Math.round(subtotal * pct) / 100 : Math.round((subtotal * pct) / 100);
+  }
+  return Math.min(subtotal, parsed);
+}
+
 export function CheckoutModal({
   title,
   dishCount,
@@ -61,15 +71,21 @@ export function CheckoutModal({
   onClose,
   onConfirm,
 }: CheckoutModalProps) {
+  const [discountMode, setDiscountMode] = useState<"percent" | "amount">("percent");
   const [discountInput, setDiscountInput] = useState("");
   const [paymentMethod, setPaymentMethod] = useState<NonNullable<Order["paymentMethod"]>>("cash");
   const [cashInput, setCashInput] = useState(String(Math.round(subtotal)));
 
-  const discount = useMemo(() => {
-    const parsed = Number(discountInput.replace(/[^\d.]/g, ""));
-    if (!Number.isFinite(parsed) || parsed < 0) return 0;
-    return Math.min(subtotal, parsed);
-  }, [discountInput, subtotal]);
+  const discount = useMemo(
+    () => calcDiscountAmount(discountInput, discountMode, subtotal, currency),
+    [currency, discountInput, discountMode, subtotal],
+  );
+  const discountPercent =
+    discountMode === "percent"
+      ? Math.min(100, Math.max(0, Number(discountInput.replace(/[^\d.]/g, "")) || 0))
+      : subtotal > 0
+        ? Math.round((discount / subtotal) * 100)
+        : 0;
 
   const finalTotal = Math.max(0, subtotal - discount);
 
@@ -84,6 +100,18 @@ export function CheckoutModal({
   const changeAmount = Math.max(0, diff);
 
   const suggestions = useMemo(() => quickDenominations(finalTotal, currency), [currency, finalTotal]);
+
+  const applyDiscountChange = (nextRaw: string, nextMode: "percent" | "amount") => {
+    const prevFinal = finalTotal;
+    setDiscountInput(nextRaw);
+    setDiscountMode(nextMode);
+    const nextDiscount = calcDiscountAmount(nextRaw, nextMode, subtotal, currency);
+    const nextTotal = Math.max(0, subtotal - nextDiscount);
+    const currentCashNum = Number(cashInput.replace(/[^\d.]/g, "")) || 0;
+    if (paymentMethod !== "cash" || currentCashNum === Math.round(prevFinal)) {
+      setCashInput(String(Math.round(nextTotal)));
+    }
+  };
 
   const handleMethodChange = (next: NonNullable<Order["paymentMethod"]>) => {
     setPaymentMethod(next);
@@ -136,25 +164,77 @@ export function CheckoutModal({
               <span>Tổng tiền hàng</span>
               <span className="font-semibold text-gray-900">{formatMoney(subtotal, currency)}</span>
             </div>
-            <div className="flex items-center justify-between gap-3">
-              <label className="text-gray-600" htmlFor="checkout-discount">
-                Giảm giá ({currency})
-              </label>
-              <input
-                className="w-32 rounded-xl border border-gray-200 bg-white px-3 py-1.5 text-right text-sm font-semibold text-gray-900 outline-none focus:border-emerald-500"
-                id="checkout-discount"
-                inputMode="numeric"
-                placeholder="0"
-                value={discountInput}
-                onChange={(event) => {
-                  const raw = event.target.value;
-                  setDiscountInput(raw);
-                  const parsed = Number(raw.replace(/[^\d.]/g, ""));
-                  const nextDiscount = Number.isFinite(parsed) && parsed > 0 ? Math.min(subtotal, parsed) : 0;
-                  const nextTotal = Math.max(0, subtotal - nextDiscount);
-                  if (paymentMethod !== "cash") setCashInput(String(Math.round(nextTotal)));
-                }}
-              />
+            <div className="space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <label className="text-gray-600" htmlFor="checkout-discount">
+                    Giảm giá
+                  </label>
+                  <div className="inline-flex rounded-lg border border-gray-200 bg-white p-0.5 text-[11px] font-bold">
+                    <button
+                      className={
+                        discountMode === "percent"
+                          ? "rounded-md bg-emerald-600 px-2 py-0.5 text-white"
+                          : "rounded-md px-2 py-0.5 text-gray-500 hover:text-gray-800"
+                      }
+                      type="button"
+                      onClick={() => applyDiscountChange("", "percent")}
+                    >
+                      %
+                    </button>
+                    <button
+                      className={
+                        discountMode === "amount"
+                          ? "rounded-md bg-emerald-600 px-2 py-0.5 text-white"
+                          : "rounded-md px-2 py-0.5 text-gray-500 hover:text-gray-800"
+                      }
+                      type="button"
+                      onClick={() => applyDiscountChange("", "amount")}
+                    >
+                      {currency}
+                    </button>
+                  </div>
+                </div>
+                <div className="relative w-28">
+                  <input
+                    className="w-full rounded-xl border border-gray-200 bg-white py-1.5 pr-7 pl-3 text-right text-sm font-semibold text-gray-900 outline-none focus:border-emerald-500"
+                    id="checkout-discount"
+                    inputMode="numeric"
+                    placeholder="0"
+                    value={discountInput}
+                    onChange={(event) => applyDiscountChange(event.target.value, discountMode)}
+                  />
+                  <span className="pointer-events-none absolute top-1/2 right-2.5 -translate-y-1/2 text-xs font-bold text-gray-400">
+                    {discountMode === "percent" ? "%" : currency === "JPY" ? "¥" : currency === "USD" ? "$" : "đ"}
+                  </span>
+                </div>
+              </div>
+
+              {discountMode === "percent" && (
+                <div className="flex flex-wrap items-center justify-between gap-1.5">
+                  <div className="flex flex-wrap gap-1">
+                    {[0, 5, 10, 15, 20].map((pct) => (
+                      <button
+                        className={
+                          discountPercent === pct && (pct > 0 || !discountInput)
+                            ? "rounded-lg bg-emerald-600 px-2 py-1 text-[11px] font-bold text-white"
+                            : "rounded-lg border border-gray-200 bg-white px-2 py-1 text-[11px] font-semibold text-gray-600 hover:bg-gray-100"
+                        }
+                        key={pct}
+                        type="button"
+                        onClick={() => applyDiscountChange(pct === 0 ? "" : String(pct), "percent")}
+                      >
+                        {pct}%
+                      </button>
+                    ))}
+                  </div>
+                  {discount > 0 && (
+                    <span className="text-xs font-semibold text-amber-700">
+                      -{formatMoney(discount, currency)}
+                    </span>
+                  )}
+                </div>
+              )}
             </div>
             <div className="flex items-center justify-between border-t border-gray-200 pt-2">
               <span className="font-bold text-gray-900">Khách cần trả</span>
