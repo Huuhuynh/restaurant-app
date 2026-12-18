@@ -212,48 +212,43 @@ export default function Home() {
             </div>
 
             <div className="mt-7 grid gap-3 border-t border-amber-200/70 pt-5 sm:grid-cols-3">
-              <div className="flex items-center gap-3">
-                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-amber-100 text-[#9E1B16]">
-                  <UtensilsCrossed className="h-4 w-4" />
-                </span>
-                <div>
-                  <div className="text-sm font-semibold text-gray-900">Món Việt chuẩn vị</div>
-                  <div className="text-xs text-gray-500">Nguyên liệu tươi mới mỗi ngày</div>
+              {industryLabels.highlights.map((item, idx) => (
+                <div className="flex items-center gap-3" key={item.title}>
+                  <span
+                    className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${palette.badgeBg} ${palette.badgeText}`}
+                  >
+                    {idx === 0 ? (
+                      <UtensilsCrossed className="h-4 w-4" />
+                    ) : idx === 1 ? (
+                      <QrCode className="h-4 w-4" />
+                    ) : (
+                      <Clock className="h-4 w-4" />
+                    )}
+                  </span>
+                  <div>
+                    <div className="text-sm font-semibold text-gray-900">{item.title}</div>
+                    <div className="text-xs text-gray-500">{item.desc}</div>
+                  </div>
                 </div>
-              </div>
-              <div className="flex items-center gap-3">
-                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-amber-100 text-[#9E1B16]">
-                  <QrCode className="h-4 w-4" />
-                </span>
-                <div>
-                  <div className="text-sm font-semibold text-gray-900">Đặt món qua QR tại bàn</div>
-                  <div className="text-xs text-gray-500">Chuyển thẳng vào bếp realtime</div>
-                </div>
-              </div>
-              <div className="flex items-center gap-3">
-                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-amber-100 text-[#9E1B16]">
-                  <Clock className="h-4 w-4" />
-                </span>
-                <div>
-                  <div className="text-sm font-semibold text-gray-900">Phục vụ tận tâm</div>
-                  <div className="text-xs text-gray-500">Hỗ trợ ghi chú khẩu vị riêng</div>
-                </div>
-              </div>
+              ))}
             </div>
           </div>
         </section>
 
-        {/* Featured Dishes Preview */}
+        {/* Featured Products Preview */}
         {featuredProducts.length > 0 && (
           <section className="space-y-4">
             <div className="flex items-end justify-between gap-3">
               <div>
-                <p className="text-xs font-semibold uppercase tracking-wider text-orange-600">Thực đơn hôm nay</p>
-                <h2 className="mt-0.5 text-xl font-bold text-gray-900 sm:text-2xl">Món nổi bật</h2>
+                <p className="text-xs font-semibold uppercase tracking-wider" style={{ color: palette.previewHex }}>
+                  {industryLabels.featuredEyebrow}
+                </p>
+                <h2 className="mt-0.5 text-xl font-bold text-gray-900 sm:text-2xl">{industryLabels.featuredHeading}</h2>
               </div>
               <Link
-                className="inline-flex items-center gap-1 text-sm font-semibold text-orange-600 hover:text-orange-700"
+                className="inline-flex items-center gap-1 text-sm font-semibold hover:underline"
                 href="/customer"
+                style={{ color: palette.previewHex }}
               >
                 Xem tất cả ({products.length})
                 <ArrowRight className="h-4 w-4" />
@@ -269,17 +264,21 @@ export default function Home() {
                 >
                   <DishPhoto name={product.name} url={product.imageUrl} />
                   <div className="p-4">
-                    <h3 className="truncate font-bold text-gray-900 group-hover:text-orange-600">{product.name}</h3>
-                    {product.nameJa && <p className="mt-0.5 truncate text-sm font-medium text-amber-800/90">{product.nameJa}</p>}
+                    <h3 className="truncate font-bold text-gray-900">{product.name}</h3>
+                    {settings.features.bilingualJa && product.nameJa && (
+                      <p className="mt-0.5 truncate text-sm font-medium text-amber-800/90">{product.nameJa}</p>
+                    )}
                     {product.description && (
                       <p className="mt-1 line-clamp-2 text-xs leading-relaxed text-gray-500">{product.description}</p>
                     )}
                     <div className="mt-3 flex items-center justify-between">
-                      <span className="text-base font-bold text-orange-600">
-                        {formatMoney(product.price, product.currency)}
+                      <span className="text-base font-bold" style={{ color: palette.previewHex }}>
+                        {formatMoney(product.price, product.currency ?? settings.defaultCurrency)}
                       </span>
-                      <span className="rounded-lg bg-orange-50 px-2.5 py-1 text-xs font-semibold text-orange-600 transition group-hover:bg-orange-500 group-hover:text-white">
-                        Xem menu
+                      <span
+                        className={`rounded-lg px-2.5 py-1 text-xs font-semibold transition ${palette.badgeBg} ${palette.badgeText}`}
+                      >
+                        {industryLabels.cardCta}
                       </span>
                     </div>
                   </div>

@@ -42,6 +42,14 @@ export interface IndustryPresetInfo {
     kitchenLabel: string;
     menuCta: string;
     orderModeHint: string;
+    featuredEyebrow: string;
+    featuredHeading: string;
+    cardCta: string;
+    highlights: [
+      { title: string; desc: string },
+      { title: string; desc: string },
+      { title: string; desc: string },
+    ];
   };
 }
 
@@ -63,6 +71,14 @@ export const INDUSTRY_PRESETS: Record<IndustryType, IndustryPresetInfo> = {
       kitchenLabel: "Bếp",
       menuCta: "Xem thực đơn",
       orderModeHint: "Quét mã QR tại bàn hoặc xem thực đơn trực tuyến để gọi món nhanh chóng.",
+      featuredEyebrow: "Thực đơn hôm nay",
+      featuredHeading: "Món nổi bật",
+      cardCta: "Xem menu",
+      highlights: [
+        { title: "Món ngon chuẩn vị", desc: "Nguyên liệu tươi mới mỗi ngày" },
+        { title: "Đặt món qua QR tại bàn", desc: "Chuyển thẳng vào bếp realtime" },
+        { title: "Phục vụ tận tâm", desc: "Hỗ trợ ghi chú khẩu vị riêng" },
+      ],
     },
   },
   cafe: {
@@ -82,6 +98,14 @@ export const INDUSTRY_PRESETS: Record<IndustryType, IndustryPresetInfo> = {
       kitchenLabel: "Pha chế",
       menuCta: "Xem menu đồ uống",
       orderModeHint: "Chọn đồ uống yêu thích, đặt tại bàn qua QR hoặc mua mang về nhanh chóng.",
+      featuredEyebrow: "Menu hôm nay",
+      featuredHeading: "Đồ uống nổi bật",
+      cardCta: "Xem menu",
+      highlights: [
+        { title: "Pha chế tươi mới", desc: "Hương vị đậm đà chuẩn gu" },
+        { title: "Đặt nhanh tại quầy / bàn", desc: "Chuyển thẳng quầy pha chế" },
+        { title: "Tùy chỉnh theo ý", desc: "Ghi chú lượng đá, đường, topping" },
+      ],
     },
   },
   retail: {
@@ -101,6 +125,14 @@ export const INDUSTRY_PRESETS: Record<IndustryType, IndustryPresetInfo> = {
       kitchenLabel: "Chuẩn bị",
       menuCta: "Xem sản phẩm",
       orderModeHint: "Khám phá danh mục sản phẩm mới nhất và đặt mua nhanh tại cửa hàng.",
+      featuredEyebrow: "Danh mục cửa hàng",
+      featuredHeading: "Sản phẩm nổi bật",
+      cardCta: "Xem chi tiết",
+      highlights: [
+        { title: "Sản phẩm chọn lọc", desc: "Chất lượng đảm bảo mỗi ngày" },
+        { title: "Thanh toán nhanh gọn", desc: "Xuất hóa đơn rõ ràng, minh bạch" },
+        { title: "Tư vấn tận tâm", desc: "Hỗ trợ chọn sản phẩm phù hợp" },
+      ],
     },
   },
 };
