@@ -33,7 +33,10 @@ export const productSchema = z.object({
   imageUrl: z
     .string()
     .trim()
-    .refine((value) => value === "" || /^https?:\/\/.+/i.test(value), "Ảnh phải là URL http(s)"),
+    .refine(
+      (value) => value === "" || /^https?:\/\/.+/i.test(value) || /^data:image\/(png|jpeg|jpg|webp|gif);base64,/i.test(value),
+      "Ảnh phải là URL http(s) hoặc file ảnh tải lên",
+    ),
   categoryId: z.string().min(1, "Chọn danh mục"),
   price: z.number({ invalid_type_error: "Giá không hợp lệ" }).finite("Giá không hợp lệ").min(0, "Giá không hợp lệ"),
   currency: currencySchema,

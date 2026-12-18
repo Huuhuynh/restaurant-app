@@ -10,6 +10,7 @@ import {
   EyeOff,
   FolderOpen,
   ImageOff,
+  ImagePlus,
   Pencil,
   Plus,
   Search,
@@ -38,12 +39,50 @@ const emptyProduct: ProductForm = {
   sortOrder: 1,
 };
 
+async function compressDishImageToDataUrl(file: File): Promise<string> {
+  const objectUrl = URL.createObjectURL(file);
+  try {
+    const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+      const el = new Image();
+      el.onload = () => resolve(el);
+      el.onerror = () => reject(new Error("Không đọc được file ảnh này."));
+      el.src = objectUrl;
+    });
+
+    const maxSide = 640;
+    const scale = Math.min(1, maxSide / Math.max(img.naturalWidth, img.naturalHeight, 1));
+    const width = Math.max(1, Math.round(img.naturalWidth * scale));
+    const height = Math.max(1, Math.round(img.naturalHeight * scale));
+
+    const canvas = document.createElement("canvas");
+    canvas.width = width;
+    canvas.height = height;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) throw new Error("Trình duyệt không hỗ trợ xử lý ảnh.");
+    ctx.drawImage(img, 0, 0, width, height);
+
+    let quality = 0.82;
+    let dataUrl = canvas.toDataURL("image/jpeg", quality);
+    while (dataUrl.length > 260_000 && quality > 0.4) {
+      quality -= 0.1;
+      dataUrl = canvas.toDataURL("image/jpeg", quality);
+    }
+    if (dataUrl.length > 350_000) {
+      throw new Error("Ảnh món ăn quá lớn, vui lòng chọn ảnh nhẹ hơn.");
+    }
+    return dataUrl;
+  } finally {
+    URL.revokeObjectURL(objectUrl);
+  }
+}
+
 export function MenuPanel() {
   const [categories, setCategories] = useState<Category[]>([]);
   const [products, setProducts] = useState<Product[]>([]);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [selectedCategoryFilter, setSelectedCategoryFilter] = useState<string>("all");
   const [searchQuery, setSearchQuery] = useState("");
+  const [uploadingImage, setUploadingImage] = useState(false);
   const [error, setError] = useState<string | null>(
     firebaseReady ? null : firebaseMessage({ code: "auth/invalid-api-key" }),
   );
@@ -349,17 +388,70 @@ export function MenuPanel() {
               </div>
             </div>
 
-            <label className="text-sm text-gray-700 sm:col-span-2">
-              URL hình ảnh
-              <input className={inputClass} placeholder="https://..." {...form.register("imageUrl")} />
+            <div className="space-y-2 text-sm text-gray-700 sm:col-span-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span>Hình ảnh món ăn (tải từ máy hoặc dán URL)</span>
+                <div className="flex items-center gap-2">
+                  <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-orange-600 px-3 py-1.5 text-xs font-semibold text-white shadow-xs transition hover:bg-orange-700">
+                    <ImagePlus className="h-3.5 w-3.5" />
+                    <span>{uploadingImage ? "Đang xử lý..." : "Chọn ảnh từ máy"}</span>
+                    <input
+                      accept="image/*"
+                      className="hidden"
+                      disabled={uploadingImage}
+                      type="file"
+                      onChange={async (event) => {
+                        const file = event.target.files?.[0];
+                        event.target.value = "";
+                        if (!file) return;
+                        if (!file.type.startsWith("image/")) {
+                          form.setError("imageUrl", { message: "Vui lòng chọn đúng file hình ảnh." });
+                          return;
+                        }
+                        setUploadingImage(true);
+                        form.clearErrors("imageUrl");
+                        try {
+                          const dataUrl = await compressDishImageToDataUrl(file);
+                          form.setValue("imageUrl", dataUrl, { shouldDirty: true, shouldValidate: true });
+                        } catch (uploadErr) {
+                          form.setError("imageUrl", {
+                            message: uploadErr instanceof Error ? uploadErr.message : "Không thể tải ảnh lên.",
+                          });
+                        } finally {
+                          setUploadingImage(false);
+                        }
+                      }}
+                    />
+                  </label>
+                  {previewImageUrl && (
+                    <button
+                      className="inline-flex items-center gap-1 rounded-xl border border-red-200 bg-red-50 px-2.5 py-1.5 text-xs font-semibold text-red-600 transition hover:bg-red-100"
+                      type="button"
+                      onClick={() => form.setValue("imageUrl", "", { shouldDirty: true })}
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                      Xóa ảnh
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              <input
+                className={inputClass}
+                placeholder="https://... (hoặc bấm Chọn ảnh từ máy ở trên)"
+                value={previewImageUrl.startsWith("data:") ? "" : previewImageUrl}
+                onChange={(event) => form.setValue("imageUrl", event.target.value, { shouldDirty: true })}
+              />
               <FieldError message={form.formState.errors.imageUrl?.message} />
-              {/^https?:\/\/.+/i.test(previewImageUrl) && (
-                <div className="mt-2 flex items-center gap-3 rounded-xl bg-gray-50 p-2">
+              {(previewImageUrl.startsWith("data:image/") || /^https?:\/\/.+/i.test(previewImageUrl)) && (
+                <div className="flex items-center gap-3 rounded-xl bg-gray-50 p-2">
                   <ProductThumb name="Xem trước" showError size="md" url={previewImageUrl} />
-                  <span className="text-xs text-gray-500">Xem trước ảnh món ăn</span>
+                  <span className="text-xs text-gray-500">
+                    {previewImageUrl.startsWith("data:") ? "Đã chọn ảnh từ máy · Sẵn sàng lưu" : "Xem trước ảnh món ăn"}
+                  </span>
                 </div>
               )}
-            </label>
+            </div>
 
             <div className="flex flex-wrap gap-4 pt-1 sm:col-span-2">
               <label className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-gray-200 bg-gray-50 px-3 py-2 text-sm text-gray-700">
