@@ -58,20 +58,19 @@ export default function Home() {
   }, [products]);
 
   return (
-    <div className="min-h-screen bg-[#FDFBF7] text-gray-900">
+    <div className={`min-h-screen text-gray-900 ${palette.pageBg}`}>
       {/* Top Bar */}
-      <header className="sticky top-0 z-20 border-b border-amber-900/10 bg-[#FDFBF7]/90 backdrop-blur">
-        <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-3.5">
+      <header className={`sticky top-0 z-20 border-b-2 bg-gradient-to-r text-white shadow-md ${palette.headerBorder} ${palette.headerGradient}`}>
+        <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-3">
           <Link className="flex items-center gap-2.5" href="/">
             <span
-              className="flex h-9 w-9 items-center justify-center rounded-xl text-white shadow-sm"
-              style={{ backgroundColor: palette.previewHex }}
+              className={`flex h-9 w-9 items-center justify-center rounded-xl shadow-sm ${palette.badgeBg} ${palette.badgeText}`}
             >
               <UtensilsCrossed className="h-5 w-5" />
             </span>
             <div className="leading-tight">
-              <div className="text-sm font-bold text-gray-900 sm:text-base">{settings.name}</div>
-              {settings.subtitle && <div className="text-[11px] font-medium text-amber-800/80">{settings.subtitle}</div>}
+              <div className="text-sm font-extrabold text-white sm:text-base">{settings.name}</div>
+              {settings.subtitle && <div className="text-[11px] font-medium text-white/80">{settings.subtitle}</div>}
             </div>
           </Link>
 
@@ -80,7 +79,7 @@ export default function Home() {
               <>
                 {profile.role !== "cashier" && settings.features.kitchen && (
                   <Link
-                    className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-700 transition hover:bg-emerald-100 sm:text-sm"
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-white/15 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-white/25 sm:text-sm"
                     href="/kitchen"
                   >
                     <ChefHat className="h-4 w-4" />
@@ -89,7 +88,7 @@ export default function Home() {
                 )}
                 {profile.role !== "kitchen" && (
                   <Link
-                    className="inline-flex items-center gap-1.5 rounded-xl bg-blue-50 px-3 py-1.5 text-xs font-semibold text-blue-700 transition hover:bg-blue-100 sm:text-sm"
+                    className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-bold shadow-sm transition hover:opacity-90 sm:text-sm ${palette.badgeBg} ${palette.badgeText}`}
                     href="/admin"
                   >
                     {profile.role === "cashier" ? <Wallet className="h-4 w-4" /> : <ShieldCheck className="h-4 w-4" />}
@@ -97,7 +96,7 @@ export default function Home() {
                   </Link>
                 )}
                 <button
-                  className="inline-flex items-center gap-1.5 rounded-xl px-2.5 py-1.5 text-xs font-medium text-gray-500 transition hover:bg-red-50 hover:text-red-600 sm:text-sm"
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-black/20 px-2.5 py-1.5 text-xs font-medium text-white/90 transition hover:bg-black/35 sm:text-sm"
                   type="button"
                   onClick={() => void signOut(auth)}
                 >
@@ -107,7 +106,7 @@ export default function Home() {
               </>
             ) : (
               <Link
-                className={`inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r px-3.5 py-1.5 text-xs font-semibold text-white shadow-sm transition sm:text-sm ${palette.primaryBtn}`}
+                className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-1.5 text-xs font-bold shadow-sm transition hover:opacity-90 sm:text-sm ${palette.badgeBg} ${palette.badgeText}`}
                 href="/login"
               >
                 <LogIn className="h-4 w-4" />
@@ -120,7 +119,7 @@ export default function Home() {
 
       <main className="mx-auto max-w-6xl space-y-12 px-4 py-8 sm:py-12">
         {/* Hero Section with Official Restaurant Banner */}
-        <section className="overflow-hidden rounded-3xl border border-amber-300/80 bg-white shadow-xl">
+        <section className={`overflow-hidden rounded-3xl border bg-white shadow-xl ${palette.cardBorder}`}>
           {settings.bannerUrl ? (
             <div className="overflow-hidden" style={{ backgroundColor: palette.accentHex }}>
               {settings.bannerUrl.startsWith("/") ? (
@@ -150,7 +149,7 @@ export default function Home() {
             </div>
           )}
 
-          <div className="bg-gradient-to-br from-[#FFFDF5] via-white to-amber-50/80 px-6 py-7 sm:px-10 sm:py-9">
+          <div className={`bg-gradient-to-br px-6 py-7 sm:px-10 sm:py-9 ${palette.heroSoftBg}`}>
             <div className="flex flex-col justify-between gap-6 lg:flex-row lg:items-center">
               <div className="max-w-2xl">
                 <h1 className={`text-2xl font-extrabold tracking-tight sm:text-3xl ${palette.headingText}`}>
@@ -211,7 +210,7 @@ export default function Home() {
               </div>
             </div>
 
-            <div className="mt-7 grid gap-3 border-t border-amber-200/70 pt-5 sm:grid-cols-3">
+            <div className={`mt-7 grid gap-3 border-t pt-5 sm:grid-cols-3 ${palette.softDivider}`}>
               {industryLabels.highlights.map((item, idx) => (
                 <div className="flex items-center gap-3" key={item.title}>
                   <span
@@ -258,11 +257,11 @@ export default function Home() {
             <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
               {featuredProducts.map((product) => (
                 <Link
-                  className="group overflow-hidden rounded-2xl border border-amber-900/10 bg-white shadow-sm transition hover:-translate-y-0.5 hover:shadow-md"
+                  className={`group overflow-hidden rounded-2xl border bg-white shadow-sm transition hover:-translate-y-0.5 hover:shadow-md ${palette.cardBorder}`}
                   href="/customer"
                   key={product.id}
                 >
-                  <DishPhoto name={product.name} url={product.imageUrl} />
+                  <DishPhoto name={product.name} placeholderBg={palette.placeholderBg} url={product.imageUrl} />
                   <div className="p-4">
                     <h3 className="truncate font-bold text-gray-900">{product.name}</h3>
                     {settings.features.bilingualJa && product.nameJa && (
@@ -291,7 +290,7 @@ export default function Home() {
       </main>
 
       {/* Footer */}
-      <footer className="mt-10 border-t border-amber-900/10 py-6 text-center text-xs text-gray-500">
+      <footer className={`mt-10 border-t py-6 text-center text-xs text-gray-500 ${palette.softDivider}`}>
         <div className="mx-auto flex max-w-6xl flex-col items-center justify-between gap-2 px-4 sm:flex-row">
           <span>© {formatStoreTitle(settings)}</span>
           {!profile && (
@@ -305,19 +304,19 @@ export default function Home() {
   );
 }
 
-function DishPhoto({ url, name }: { url?: string; name: string }) {
+function DishPhoto({ url, name, placeholderBg }: { url?: string; name: string; placeholderBg: string }) {
   const [failed, setFailed] = useState(false);
 
   if (!url || failed) {
     return (
-      <div className="flex aspect-[4/3] w-full items-center justify-center bg-gradient-to-br from-amber-50 to-orange-100/70 text-orange-300">
+      <div className={`flex aspect-[4/3] w-full items-center justify-center bg-gradient-to-br ${placeholderBg}`}>
         <UtensilsCrossed className="h-10 w-10" />
       </div>
     );
   }
 
   return (
-    <div className="aspect-[4/3] w-full overflow-hidden bg-amber-50">
+    <div className="aspect-[4/3] w-full overflow-hidden bg-gray-100">
       {/* External menu photos are arbitrary URLs, so a plain image is intentional. */}
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img

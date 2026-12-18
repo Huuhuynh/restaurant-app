@@ -151,6 +151,11 @@ export interface ThemePalette {
   pillActive: string;
   loginHeaderBg: string;
   loginTitleText: string;
+  pageBg: string;
+  cardBorder: string;
+  heroSoftBg: string;
+  softDivider: string;
+  placeholderBg: string;
 }
 
 export const THEME_PALETTES: Record<ThemePreset, ThemePalette> = {
@@ -168,6 +173,11 @@ export const THEME_PALETTES: Record<ThemePreset, ThemePalette> = {
     pillActive: "bg-[#9E1B16] text-white",
     loginHeaderBg: "from-[#F8D54B] via-[#F7CE3E] to-[#F3C22E]",
     loginTitleText: "text-[#8F1914]",
+    pageBg: "bg-[#FDFBF7]",
+    cardBorder: "border-amber-300/80",
+    heroSoftBg: "from-[#FFFDF5] via-white to-amber-50/80",
+    softDivider: "border-amber-200/70",
+    placeholderBg: "from-amber-50 to-orange-100/70 text-orange-300",
   },
   coffee: {
     id: "coffee",
@@ -183,6 +193,11 @@ export const THEME_PALETTES: Record<ThemePreset, ThemePalette> = {
     pillActive: "bg-[#6F4E37] text-white",
     loginHeaderBg: "from-[#F3D5B5] via-[#ECC8A3] to-[#E3B88C]",
     loginTitleText: "text-[#4A2C2A]",
+    pageBg: "bg-[#FAF6F1]",
+    cardBorder: "border-amber-200",
+    heroSoftBg: "from-[#FFFBF5] via-white to-amber-50/70",
+    softDivider: "border-amber-200/70",
+    placeholderBg: "from-amber-50 to-stone-200/70 text-amber-400",
   },
   ocean: {
     id: "ocean",
@@ -198,6 +213,11 @@ export const THEME_PALETTES: Record<ThemePreset, ThemePalette> = {
     pillActive: "bg-blue-600 text-white",
     loginHeaderBg: "from-sky-100 via-blue-100 to-indigo-100",
     loginTitleText: "text-blue-900",
+    pageBg: "bg-slate-50",
+    cardBorder: "border-blue-200/80",
+    heroSoftBg: "from-white via-white to-blue-50/80",
+    softDivider: "border-blue-100",
+    placeholderBg: "from-blue-50 to-indigo-100/70 text-blue-300",
   },
   emerald: {
     id: "emerald",
@@ -213,6 +233,11 @@ export const THEME_PALETTES: Record<ThemePreset, ThemePalette> = {
     pillActive: "bg-emerald-600 text-white",
     loginHeaderBg: "from-emerald-100 via-teal-100 to-green-100",
     loginTitleText: "text-emerald-900",
+    pageBg: "bg-emerald-50/30",
+    cardBorder: "border-emerald-200/80",
+    heroSoftBg: "from-white via-white to-emerald-50/80",
+    softDivider: "border-emerald-100",
+    placeholderBg: "from-emerald-50 to-teal-100/70 text-emerald-300",
   },
 };
 
