@@ -32,9 +32,11 @@ import { firebaseMessage } from "@/lib/firebase-error";
 import {
   bySortName,
   createdSeconds,
+  currencySymbol,
   dominantCurrency,
   formatCurrencyTotals,
   formatMoney,
+  isDecimalCurrency,
   orderMatchesTable,
 } from "@/lib/format";
 import { itemStatusLabel } from "@/lib/labels";
@@ -290,7 +292,7 @@ export function PosPanel() {
   const currentDiscountAmount =
     currentDiscountRaw > 0
       ? currentDiscountEntry.mode === "percent"
-        ? currentOrdersSummary.currency === "USD"
+        ? isDecimalCurrency(currentOrdersSummary.currency)
           ? Math.round(currentOrdersSummary.rawTotal * currentDiscountPct) / 100
           : Math.round((currentOrdersSummary.rawTotal * currentDiscountPct) / 100)
         : Math.min(currentOrdersSummary.rawTotal, currentDiscountRaw)
@@ -1222,13 +1224,7 @@ export function PosPanel() {
                       }
                     />
                     <span className="pointer-events-none absolute top-1/2 right-2 -translate-y-1/2 text-[11px] font-bold text-gray-400">
-                      {currentDiscountEntry.mode === "percent"
-                        ? "%"
-                        : currentOrdersSummary.currency === "JPY"
-                          ? "¥"
-                          : currentOrdersSummary.currency === "USD"
-                            ? "$"
-                            : "đ"}
+                      {currentDiscountEntry.mode === "percent" ? "%" : currencySymbol(currentOrdersSummary.currency)}
                     </span>
                   </div>
                 </div>

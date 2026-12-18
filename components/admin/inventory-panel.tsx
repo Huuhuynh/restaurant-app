@@ -29,6 +29,7 @@ import {
   formatAge,
   formatCurrencyTotals,
   formatMoney,
+  isDecimalCurrency,
 } from "@/lib/format";
 import { roleLabel } from "@/lib/labels";
 import { inventoryItemSchema, type InventoryItemForm } from "@/lib/schemas";
@@ -511,7 +512,7 @@ export function InventoryPanel() {
                 <input
                   className="min-w-0 flex-1 rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm text-gray-900 outline-none focus:border-orange-400"
                   min={0}
-                  step={selectedCurrency === "USD" ? "0.01" : "1"}
+                  step={isDecimalCurrency(selectedCurrency) ? "0.01" : "1"}
                   type="number"
                   {...form.register("unitCost", { valueAsNumber: true })}
                 />

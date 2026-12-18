@@ -1,6 +1,6 @@
 import { Timestamp } from "firebase/firestore";
 
-export type Currency = "VND" | "USD" | "JPY";
+export type Currency = "JPY" | "VND" | "USD" | "EUR" | "GBP" | "AUD" | "CAD" | "KRW" | "SGD" | "THB" | "TWD";
 
 export interface Product {
   id: string;

@@ -19,7 +19,7 @@ import {
 } from "lucide-react";
 import { db, ensureFirebase, firebaseReady } from "@/lib/firebase";
 import { firebaseMessage } from "@/lib/firebase-error";
-import { bySortName, CURRENCIES, formatMoney } from "@/lib/format";
+import { bySortName, CURRENCIES, formatMoney, isDecimalCurrency } from "@/lib/format";
 import { categorySchema, productSchema, type ProductForm } from "@/lib/schemas";
 import type { Category, Product } from "@/types";
 import { inputClass, primaryButtonClass } from "@/components/ui";
@@ -284,7 +284,7 @@ export function MenuPanel() {
                 <input
                   className="min-w-0 flex-1 rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm text-gray-900 outline-none focus:border-orange-400"
                   min={0}
-                  step={selectedCurrency === "USD" ? "0.01" : "1"}
+                  step={isDecimalCurrency(selectedCurrency) ? "0.01" : "1"}
                   type="number"
                   {...form.register("price", { valueAsNumber: true })}
                 />

@@ -1,4 +1,5 @@
 import { create } from "zustand";
+import { isCurrency } from "@/lib/format";
 import type { Currency } from "@/types";
 
 export type IndustryType = "restaurant" | "cafe" | "retail";
@@ -222,10 +223,9 @@ export function mergeStoreSettings(raw: Partial<StoreSettings> | null | undefine
     logoUrl: typeof raw.logoUrl === "string" ? raw.logoUrl.trim() : DEFAULT_STORE_SETTINGS.logoUrl,
     industry,
     theme,
-    defaultCurrency:
-      raw.defaultCurrency === "VND" || raw.defaultCurrency === "USD" || raw.defaultCurrency === "JPY"
-        ? raw.defaultCurrency
-        : DEFAULT_STORE_SETTINGS.defaultCurrency,
+    defaultCurrency: isCurrency(raw.defaultCurrency)
+      ? raw.defaultCurrency
+      : DEFAULT_STORE_SETTINGS.defaultCurrency,
     receiptFooter:
       typeof raw.receiptFooter === "string" ? raw.receiptFooter.trim() : DEFAULT_STORE_SETTINGS.receiptFooter,
     receiptFooterSub:

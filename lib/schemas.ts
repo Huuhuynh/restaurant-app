@@ -11,7 +11,19 @@ export const categorySchema = z.object({
   isActive: z.boolean(),
 });
 
-export const currencySchema = z.enum(["VND", "USD", "JPY"]);
+export const currencySchema = z.enum([
+  "JPY",
+  "VND",
+  "USD",
+  "EUR",
+  "GBP",
+  "AUD",
+  "CAD",
+  "KRW",
+  "SGD",
+  "THB",
+  "TWD",
+]);
 
 export const productSchema = z.object({
   name: z.string().trim().min(1, "Nhập tên món"),

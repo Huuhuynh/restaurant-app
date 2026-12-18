@@ -2,25 +2,49 @@ import type { Currency } from "@/types";
 
 export const DEFAULT_CURRENCY: Currency = "JPY";
 
-export const CURRENCIES: { value: Currency; label: string }[] = [
-  { value: "JPY", label: "¥ Nhật" },
-  { value: "VND", label: "VNĐ" },
-  { value: "USD", label: "USD ($)" },
+export const CURRENCIES: { value: Currency; label: string; symbol: string; decimal: boolean }[] = [
+  { value: "JPY", label: "¥ Yên Nhật (JPY)", symbol: "¥", decimal: false },
+  { value: "VND", label: "đ Việt Nam Đồng (VND)", symbol: "đ", decimal: false },
+  { value: "USD", label: "$ Đô la Mỹ (USD)", symbol: "$", decimal: true },
+  { value: "EUR", label: "€ Euro (EUR)", symbol: "€", decimal: true },
+  { value: "GBP", label: "£ Bảng Anh (GBP)", symbol: "£", decimal: true },
+  { value: "AUD", label: "A$ Đô la Úc (AUD)", symbol: "A$", decimal: true },
+  { value: "CAD", label: "C$ Đô la Canada (CAD)", symbol: "C$", decimal: true },
+  { value: "KRW", label: "₩ Won Hàn Quốc (KRW)", symbol: "₩", decimal: false },
+  { value: "SGD", label: "S$ Đô la Singapore (SGD)", symbol: "S$", decimal: true },
+  { value: "THB", label: "฿ Baht Thái (THB)", symbol: "฿", decimal: true },
+  { value: "TWD", label: "NT$ Đài tệ (TWD)", symbol: "NT$", decimal: false },
 ];
+
+const CURRENCY_META = new Map(CURRENCIES.map((item) => [item.value, item]));
+
+export function isCurrency(value: unknown): value is Currency {
+  return typeof value === "string" && CURRENCY_META.has(value as Currency);
+}
+
+export function isDecimalCurrency(currency: Currency = DEFAULT_CURRENCY): boolean {
+  return CURRENCY_META.get(currency)?.decimal ?? false;
+}
+
+export function currencySymbol(currency: Currency = DEFAULT_CURRENCY): string {
+  return CURRENCY_META.get(currency)?.symbol ?? "¥";
+}
 
 export function formatMoney(value: number, currency: Currency = DEFAULT_CURRENCY) {
   const amount = Number.isFinite(value) ? value : 0;
-  if (currency === "USD") {
+  if (currency === "VND") {
+    return `${Math.round(amount).toLocaleString("vi-VN")}đ`;
+  }
+  const meta = CURRENCY_META.get(currency);
+  const symbol = meta?.symbol ?? "¥";
+  if (meta?.decimal) {
     const hasFraction = Math.abs(amount % 1) > 1e-9;
-    return `$${amount.toLocaleString("en-US", {
+    return `${symbol}${amount.toLocaleString("en-US", {
       minimumFractionDigits: hasFraction ? 2 : 0,
       maximumFractionDigits: 2,
     })}`;
   }
-  if (currency === "JPY") {
-    return `¥${Math.round(amount).toLocaleString("ja-JP")}`;
-  }
-  return `${Math.round(amount).toLocaleString("vi-VN")}đ`;
+  return `${symbol}${Math.round(amount).toLocaleString("en-US")}`;
 }
 
 export function dominantCurrency(items: { currency?: Currency }[]): Currency {

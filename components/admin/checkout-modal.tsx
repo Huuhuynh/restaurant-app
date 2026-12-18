@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { Banknote, CheckCircle2, CreditCard, Printer, QrCode, X } from "lucide-react";
-import { formatMoney } from "@/lib/format";
+import { currencySymbol, formatMoney, isDecimalCurrency } from "@/lib/format";
 import type { Currency, Order } from "@/types";
 
 export interface CheckoutResult {
@@ -44,6 +44,19 @@ function quickDenominations(total: number, currency: Currency): number[] {
     for (const v of [ceil50k, ceil100k, 50000, 100000, 200000, 500000]) {
       if (v >= total && v > 0) candidates.add(v);
     }
+  } else if (currency === "KRW") {
+    const ceil10k = Math.ceil(total / 10000) * 10000;
+    const ceil50k = Math.ceil(total / 50000) * 50000;
+    for (const v of [ceil10k, ceil50k, 10000, 20000, 50000, 100000]) {
+      if (v >= total && v > 0) candidates.add(v);
+    }
+  } else if (currency === "TWD" || currency === "THB") {
+    const ceil100 = Math.ceil(total / 100) * 100;
+    const ceil500 = Math.ceil(total / 500) * 500;
+    const ceil1000 = Math.ceil(total / 1000) * 1000;
+    for (const v of [ceil100, ceil500, ceil1000, 100, 500, 1000]) {
+      if (v >= total && v > 0) candidates.add(v);
+    }
   } else {
     const ceil10 = Math.ceil(total / 10) * 10;
     const ceil20 = Math.ceil(total / 20) * 20;
@@ -60,7 +73,7 @@ function calcDiscountAmount(raw: string, mode: "percent" | "amount", subtotal: n
   if (!Number.isFinite(parsed) || parsed <= 0) return 0;
   if (mode === "percent") {
     const pct = Math.min(100, parsed);
-    return currency === "USD" ? Math.round(subtotal * pct) / 100 : Math.round((subtotal * pct) / 100);
+    return isDecimalCurrency(currency) ? Math.round(subtotal * pct) / 100 : Math.round((subtotal * pct) / 100);
   }
   return Math.min(subtotal, parsed);
 }
@@ -214,7 +227,7 @@ export function CheckoutModal({
                     onChange={(event) => applyDiscountChange(event.target.value, discountMode)}
                   />
                   <span className="pointer-events-none absolute top-1/2 right-2.5 -translate-y-1/2 text-xs font-bold text-gray-400">
-                    {discountMode === "percent" ? "%" : currency === "JPY" ? "¥" : currency === "USD" ? "$" : "đ"}
+                    {discountMode === "percent" ? "%" : currencySymbol(currency)}
                   </span>
                 </div>
               </div>

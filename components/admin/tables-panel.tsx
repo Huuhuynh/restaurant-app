@@ -28,9 +28,11 @@ import { db, ensureFirebase, firebaseReady } from "@/lib/firebase";
 import { firebaseMessage } from "@/lib/firebase-error";
 import {
   createdSeconds,
+  currencySymbol,
   dominantCurrency,
   formatCurrencyTotals,
   formatMoney,
+  isDecimalCurrency,
   orderMatchesTable,
 } from "@/lib/format";
 import { itemStatusLabel, orderStatusLabel, tableStatusLabel } from "@/lib/labels";
@@ -987,7 +989,7 @@ function TableBillModal({
   const discountAmount =
     discountRaw > 0
       ? discountMode === "percent"
-        ? primaryCurrency === "USD"
+        ? isDecimalCurrency(primaryCurrency)
           ? Math.round(rawSubtotal * discountPct) / 100
           : Math.round((rawSubtotal * discountPct) / 100)
         : Math.min(rawSubtotal, discountRaw)
@@ -1148,13 +1150,7 @@ function TableBillModal({
                     onChange={(event) => setDiscountInput(event.target.value)}
                   />
                   <span className="pointer-events-none absolute top-1/2 right-2 -translate-y-1/2 text-[11px] font-bold text-gray-400">
-                    {discountMode === "percent"
-                      ? "%"
-                      : primaryCurrency === "JPY"
-                        ? "¥"
-                        : primaryCurrency === "USD"
-                          ? "$"
-                          : "đ"}
+                    {discountMode === "percent" ? "%" : currencySymbol(primaryCurrency)}
                   </span>
                 </div>
               </div>
