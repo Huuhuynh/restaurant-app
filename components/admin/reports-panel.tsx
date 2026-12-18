@@ -59,22 +59,8 @@ export function ReportsPanel() {
   }, [products]);
   const defaultCurrency = useMemo(() => dominantCurrency(products), [products]);
 
-  const latestOrderDay = useMemo(() => {
-    const valid = orders
-      .filter((order) => order.status !== "cancelled")
-      .sort((a, b) => createdSeconds(b.createdAt ?? b.updatedAt) - createdSeconds(a.createdAt ?? a.updatedAt));
-    return valid[0] ? timestampKey(valid[0].createdAt ?? valid[0].updatedAt) : "";
-  }, [orders]);
-
-  const effectiveDay = useMemo(() => {
-    if (selectedDay !== null) return selectedDay;
-    const today = todayKey();
-    const hasTodayOrders = orders.some(
-      (order) => order.status !== "cancelled" && timestampKey(order.createdAt ?? order.updatedAt) === today,
-    );
-    if (hasTodayOrders || !latestOrderDay) return today;
-    return latestOrderDay;
-  }, [latestOrderDay, orders, selectedDay]);
+  const [defaultDay] = useState(() => todayKey());
+  const effectiveDay = selectedDay ?? defaultDay;
 
   const report = useMemo(() => {
     const filteredOrders = orders

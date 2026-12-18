@@ -107,18 +107,7 @@ export function OrdersPanel() {
     [orders],
   );
 
-  // Reference date: local today if any paid order exists today, else latest paid order's date
-  const refDate = useMemo(() => {
-    const now = new Date();
-    const localToday = todayKey(now);
-    if (paidOrders.some((order) => dateKeyOf(parseTimestampDate(order.createdAt ?? order.updatedAt)) === localToday)) {
-      return now;
-    }
-    const latestDate =
-      paidOrders.length > 0 ? parseTimestampDate(paidOrders[0].createdAt ?? paidOrders[0].updatedAt) : null;
-    return latestDate ?? now;
-  }, [paidOrders]);
-
+  const [refDate] = useState(() => new Date());
   const refDayKey = useMemo(() => todayKey(refDate), [refDate]);
   const refMonthKey = useMemo(() => monthKeyOf(refDate), [refDate]);
   const refYearKey = useMemo(() => yearKeyOf(refDate), [refDate]);

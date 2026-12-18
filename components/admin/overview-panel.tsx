@@ -6,7 +6,6 @@ import { Info, TrendingDown, TrendingUp } from "lucide-react";
 import { db, firebaseReady } from "@/lib/firebase";
 import { firebaseMessage } from "@/lib/firebase-error";
 import {
-  createdSeconds,
   dominantCurrency,
   formatCurrencyTotals,
   formatMoney,
@@ -69,22 +68,18 @@ export function OverviewPanel() {
 
   const defaultCurrency = useMemo(() => dominantCurrency(products), [products]);
 
-  const referenceDate = useMemo(() => {
-    const localToday = todayKey();
-    const hasLocalToday = orders.some((order) => timestampKey(order.createdAt ?? order.updatedAt) === localToday);
-    if (hasLocalToday || orders.length === 0) return new Date();
-    const latest = [...orders].sort(
-      (a, b) => createdSeconds(b.createdAt ?? b.updatedAt) - createdSeconds(a.createdAt ?? a.updatedAt),
-    )[0];
-    return orderDate(latest) ?? new Date();
-  }, [orders]);
-
-  const refTodayKey = useMemo(() => todayKey(referenceDate), [referenceDate]);
+  const [todayDate] = useState(() => new Date());
+  const refTodayKey = useMemo(() => todayKey(todayDate), [todayDate]);
   const refYesterdayKey = useMemo(() => {
-    const d = new Date(referenceDate);
+    const d = new Date(todayDate);
     d.setDate(d.getDate() - 1);
     return todayKey(d);
-  }, [referenceDate]);
+  }, [todayDate]);
+  const refSevenDaysAgoKey = useMemo(() => {
+    const d = new Date(todayDate);
+    d.setDate(d.getDate() - 6);
+    return todayKey(d);
+  }, [todayDate]);
 
   const orderRevenue = useMemo(() => {
     return (order: Order) => {
@@ -210,11 +205,10 @@ export function OverviewPanel() {
       if (revenuePeriod === "today") return key === refTodayKey;
       if (revenuePeriod === "yesterday") return key === refYesterdayKey;
       if (revenuePeriod === "7days") {
-        const diff = (referenceDate.getTime() - d.getTime()) / 86400000;
-        return diff >= -1 && diff < 7;
+        return key >= refSevenDaysAgoKey && key <= refTodayKey;
       }
       if (revenuePeriod === "month") {
-        return d.getFullYear() === referenceDate.getFullYear() && d.getMonth() === referenceDate.getMonth();
+        return d.getFullYear() === todayDate.getFullYear() && d.getMonth() === todayDate.getMonth();
       }
       return true;
     });
@@ -260,7 +254,7 @@ export function OverviewPanel() {
       byHour,
       points,
     };
-  }, [defaultCurrency, orderRevenue, orders, refTodayKey, refYesterdayKey, referenceDate, revenuePeriod]);
+  }, [defaultCurrency, orderRevenue, orders, refSevenDaysAgoKey, refTodayKey, refYesterdayKey, revenuePeriod, todayDate]);
 
   const customerChart = useMemo(() => {
     const filtered = orders.filter((order) => {
@@ -270,14 +264,13 @@ export function OverviewPanel() {
       const key = todayKey(d);
       if (customerPeriod === "today") return key === refTodayKey;
       if (customerPeriod === "7days") {
-        const diff = (referenceDate.getTime() - d.getTime()) / 86400000;
-        return diff >= -1 && diff < 7;
+        return key >= refSevenDaysAgoKey && key <= refTodayKey;
       }
       if (customerPeriod === "thisMonth") {
-        return d.getFullYear() === referenceDate.getFullYear() && d.getMonth() === referenceDate.getMonth();
+        return d.getFullYear() === todayDate.getFullYear() && d.getMonth() === todayDate.getMonth();
       }
       if (customerPeriod === "lastMonth") {
-        const prev = new Date(referenceDate.getFullYear(), referenceDate.getMonth() - 1, 1);
+        const prev = new Date(todayDate.getFullYear(), todayDate.getMonth() - 1, 1);
         return d.getFullYear() === prev.getFullYear() && d.getMonth() === prev.getMonth();
       }
       return true;
@@ -344,7 +337,7 @@ export function OverviewPanel() {
       totalCount: filtered.length,
       points,
     };
-  }, [customerGroupBy, customerPeriod, orders, refTodayKey, referenceDate]);
+  }, [customerGroupBy, customerPeriod, orders, refSevenDaysAgoKey, refTodayKey, todayDate]);
 
   return (
     <div className="space-y-5">
@@ -352,9 +345,6 @@ export function OverviewPanel() {
 
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="text-lg font-bold text-gray-900">Bức tranh kinh doanh</h2>
-        {refTodayKey !== todayKey() && (
-          <span className="text-xs text-gray-500">Đang hiển thị theo ngày có đơn gần nhất: {refTodayKey}</span>
-        )}
       </div>
 
       {/* 3 KPI Cards */}
