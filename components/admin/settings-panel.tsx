@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { doc, serverTimestamp, setDoc } from "firebase/firestore";
-import { Check, Palette, RotateCcw, Save, Settings, Store } from "lucide-react";
+import { Check, ImagePlus, Palette, RotateCcw, Save, Settings, Store, Trash2 } from "lucide-react";
 import { db, ensureFirebase } from "@/lib/firebase";
 import { firebaseMessage } from "@/lib/firebase-error";
 import { CURRENCIES } from "@/lib/format";
@@ -19,6 +19,43 @@ import {
 import type { Currency } from "@/types";
 import { inputClass } from "@/components/ui";
 
+async function compressBannerToDataUrl(file: File): Promise<string> {
+  const objectUrl = URL.createObjectURL(file);
+  try {
+    const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+      const el = new Image();
+      el.onload = () => resolve(el);
+      el.onerror = () => reject(new Error("Không đọc được file ảnh này."));
+      el.src = objectUrl;
+    });
+
+    const maxWidth = 1600;
+    const scale = img.naturalWidth > maxWidth ? maxWidth / img.naturalWidth : 1;
+    const width = Math.max(1, Math.round(img.naturalWidth * scale));
+    const height = Math.max(1, Math.round(img.naturalHeight * scale));
+
+    const canvas = document.createElement("canvas");
+    canvas.width = width;
+    canvas.height = height;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) throw new Error("Trình duyệt không hỗ trợ xử lý ảnh.");
+    ctx.drawImage(img, 0, 0, width, height);
+
+    let quality = 0.84;
+    let dataUrl = canvas.toDataURL("image/jpeg", quality);
+    while (dataUrl.length > 600_000 && quality > 0.4) {
+      quality -= 0.1;
+      dataUrl = canvas.toDataURL("image/jpeg", quality);
+    }
+    if (dataUrl.length > 750_000) {
+      throw new Error("Ảnh quá lớn, vui lòng chọn ảnh nhẹ hơn (dưới 5MB).");
+    }
+    return dataUrl;
+  } finally {
+    URL.revokeObjectURL(objectUrl);
+  }
+}
+
 export function SettingsPanel() {
   const settings = useStoreSettings((state) => state.settings);
   const [draft, setDraft] = useState<StoreSettings>(() => ({
@@ -26,8 +63,30 @@ export function SettingsPanel() {
     features: { ...settings.features },
   }));
   const [saving, setSaving] = useState(false);
+  const [uploadingBanner, setUploadingBanner] = useState(false);
   const [success, setSuccess] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+
+  const handleBannerUpload = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file) return;
+    if (!file.type.startsWith("image/")) {
+      setError("Vui lòng chọn đúng file hình ảnh (PNG, JPG, WebP...).");
+      return;
+    }
+    setUploadingBanner(true);
+    setError(null);
+    setSuccess(null);
+    try {
+      const dataUrl = await compressBannerToDataUrl(file);
+      setDraft((prev) => ({ ...prev, bannerUrl: dataUrl }));
+    } catch (uploadErr) {
+      setError(uploadErr instanceof Error ? uploadErr.message : "Không thể tải ảnh banner lên.");
+    } finally {
+      setUploadingBanner(false);
+    }
+  };
 
   const selectIndustry = (industry: IndustryType) => {
     const preset = INDUSTRY_PRESETS[industry];
@@ -273,15 +332,61 @@ export function SettingsPanel() {
             />
           </label>
 
-          <label className="block text-xs font-semibold text-gray-700 sm:col-span-2">
-            URL ảnh Banner trang chủ (để trống nếu dùng nền màu thương hiệu)
+          <div className="space-y-2.5 sm:col-span-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-xs font-semibold text-gray-700">
+                Ảnh Banner trang chủ (tải từ máy hoặc dán URL)
+              </span>
+              <div className="flex items-center gap-2">
+                <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-blue-600 px-3 py-1.5 text-xs font-semibold text-white shadow-xs transition hover:bg-blue-700">
+                  <ImagePlus className="h-3.5 w-3.5" />
+                  <span>{uploadingBanner ? "Đang xử lý ảnh..." : "Tải ảnh banner lên"}</span>
+                  <input
+                    accept="image/*"
+                    className="hidden"
+                    disabled={uploadingBanner}
+                    type="file"
+                    onChange={(event) => void handleBannerUpload(event)}
+                  />
+                </label>
+                {draft.bannerUrl && (
+                  <button
+                    className="inline-flex items-center gap-1 rounded-xl border border-red-200 bg-red-50 px-2.5 py-1.5 text-xs font-semibold text-red-600 transition hover:bg-red-100"
+                    type="button"
+                    onClick={() => setDraft((prev) => ({ ...prev, bannerUrl: "" }))}
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                    Xóa banner
+                  </button>
+                )}
+              </div>
+            </div>
+
+            {draft.bannerUrl && (
+              <div className="overflow-hidden rounded-xl border border-gray-200 bg-gray-50">
+                {/* Preview of custom uploaded or linked banner */}
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  alt="Xem trước banner"
+                  className="max-h-44 w-full object-cover"
+                  referrerPolicy="no-referrer"
+                  src={draft.bannerUrl}
+                />
+              </div>
+            )}
+
             <input
-              className={`${inputClass} mt-1`}
-              placeholder="/himlam-banner.png hoặc https://..."
-              value={draft.bannerUrl}
+              className={inputClass}
+              placeholder="/himlam-banner.png hoặc https://... (để trống nếu dùng nền màu thương hiệu)"
+              value={draft.bannerUrl.startsWith("data:") ? "" : draft.bannerUrl}
               onChange={(event) => setDraft((prev) => ({ ...prev, bannerUrl: event.target.value }))}
             />
-          </label>
+            {draft.bannerUrl.startsWith("data:") && (
+              <p className="text-[11px] font-medium text-emerald-700">
+                Đã chọn ảnh tải lên từ máy — bấm &ldquo;Lưu cấu hình cửa hàng&rdquo; bên dưới để áp dụng.
+              </p>
+            )}
+          </div>
 
           <label className="block text-xs font-semibold text-gray-700">
             Lời cảm ơn cuối Bill K80 (dòng 1)
