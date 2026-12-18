@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { addDoc, collection, doc, onSnapshot, serverTimestamp, updateDoc } from "firebase/firestore";
 import {
+  BarChart3,
   Calendar,
   CheckCircle2,
   ChefHat,
@@ -14,17 +15,20 @@ import {
 } from "lucide-react";
 import { db, ensureFirebase, firebaseReady } from "@/lib/firebase";
 import { firebaseMessage } from "@/lib/firebase-error";
-import { createdSeconds, dominantCurrency, formatCurrencyTotals, formatMoney } from "@/lib/format";
+import { createdSeconds, dominantCurrency, formatCurrencyTotals, formatMoney, todayKey } from "@/lib/format";
 import { reservationStatusLabel } from "@/lib/labels";
 import { createOrderCode } from "@/lib/orders";
 import type { Currency, OrderItem, Product, Reservation, Table } from "@/types";
 
-type ReservationFilter = "pending" | "confirmed" | "all";
+type ReservationFilter = "all" | "pending" | "confirmed" | "arrived" | "cancelled";
+type DateScope = "day" | "all";
 
 export function ReservationsPanel() {
   const [reservations, setReservations] = useState<Reservation[]>([]);
   const [tables, setTables] = useState<Table[]>([]);
   const [products, setProducts] = useState<Product[]>([]);
+  const [dateScope, setDateScope] = useState<DateScope>("day");
+  const [selectedDate, setSelectedDate] = useState<string>(() => todayKey());
   const [filter, setFilter] = useState<ReservationFilter>("all");
   const [searchQuery, setSearchQuery] = useState("");
   const [tableChoice, setTableChoice] = useState<Record<string, string>>({});
@@ -77,6 +81,11 @@ export function ReservationsPanel() {
   }, [products]);
   const defaultCurrency = useMemo(() => dominantCurrency(products), [products]);
 
+  const scopedReservations = useMemo(() => {
+    if (dateScope === "all") return reservations;
+    return reservations.filter((item) => item.arrivalDate === selectedDate);
+  }, [dateScope, reservations, selectedDate]);
+
   const counts = useMemo(() => {
     let pending = 0;
     let pendingGuests = 0;
@@ -84,8 +93,14 @@ export function ReservationsPanel() {
     let confirmedGuests = 0;
     let arrived = 0;
     let arrivedGuests = 0;
-    for (const item of reservations) {
+    let cancelled = 0;
+    let totalGuests = 0;
+    const preorderEntries: { amount: number; currency: Currency }[] = [];
+    const dishTotals = new Map<string, { name: string; qty: number }>();
+
+    for (const item of scopedReservations) {
       const guests = Number.isFinite(item.guestCount) ? item.guestCount : 0;
+      if (item.status !== "cancelled") totalGuests += guests;
       if (item.status === "pending") {
         pending += 1;
         pendingGuests += guests;
@@ -95,8 +110,25 @@ export function ReservationsPanel() {
       } else if (item.status === "arrived") {
         arrived += 1;
         arrivedGuests += guests;
+      } else if (item.status === "cancelled") {
+        cancelled += 1;
+      }
+
+      if (item.status !== "cancelled" && item.items.length > 0) {
+        for (const dish of item.items) {
+          const currency = productCurrencyMap.get(dish.productId) ?? dish.currency ?? item.currency ?? defaultCurrency;
+          preorderEntries.push({ amount: dish.totalPrice, currency });
+          const cur = dishTotals.get(dish.productName) ?? { name: dish.productName, qty: 0 };
+          cur.qty += dish.quantity;
+          dishTotals.set(dish.productName, cur);
+        }
       }
     }
+
+    const topPreorderDishes = [...dishTotals.values()].sort((a, b) => b.qty - a.qty).slice(0, 8);
+    const activeCount = pending + confirmed + arrived;
+    const arrivedRate = activeCount > 0 ? Math.round((arrived / activeCount) * 100) : 0;
+
     return {
       pending,
       pendingGuests,
@@ -104,13 +136,21 @@ export function ReservationsPanel() {
       confirmedGuests,
       arrived,
       arrivedGuests,
-      all: reservations.length,
+      cancelled,
+      totalGuests,
+      arrivedRate,
+      preorderLabel:
+        preorderEntries.length > 0
+          ? formatCurrencyTotals(preorderEntries, defaultCurrency)
+          : formatMoney(0, defaultCurrency),
+      topPreorderDishes,
+      all: scopedReservations.length,
     };
-  }, [reservations]);
+  }, [defaultCurrency, productCurrencyMap, scopedReservations]);
 
   const visible = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    return reservations.filter((item) => {
+    return scopedReservations.filter((item) => {
       if (filter !== "all" && item.status !== filter) return false;
       if (
         q &&
@@ -122,7 +162,7 @@ export function ReservationsPanel() {
       }
       return true;
     });
-  }, [filter, reservations, searchQuery]);
+  }, [filter, scopedReservations, searchQuery]);
 
   const updateStatus = async (res: Reservation, status: Reservation["status"]) => {
     if (status === "cancelled" && !window.confirm(`Hủy đặt bàn ${res.reservationCode} của ${res.customerName}?`)) {
@@ -224,8 +264,74 @@ export function ReservationsPanel() {
       {error && <p className="rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700">{error}</p>}
       {notice && <p className="rounded-xl bg-emerald-50 px-4 py-3 text-sm text-emerald-800">{notice}</p>}
 
-      {/* Top 3 KPI Summary Cards */}
-      <div className="grid gap-4 sm:grid-cols-3">
+      {/* Header & Date Scope Bar */}
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-gray-100 bg-white p-4 shadow-sm">
+        <div>
+          <h2 className="text-base font-bold text-gray-900">Quản lý đặt bàn &amp; Thống kê</h2>
+          <p className="text-xs text-gray-500">
+            {dateScope === "day" ? `Lịch đặt bàn ngày ${selectedDate}` : "Tổng hợp toàn bộ lịch đặt bàn"}
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="flex rounded-xl bg-gray-100 p-1 text-xs font-semibold">
+            <button
+              className={
+                dateScope === "day"
+                  ? "rounded-lg bg-white px-3 py-1.5 text-blue-600 shadow-sm"
+                  : "rounded-lg px-3 py-1.5 text-gray-600 hover:text-gray-900"
+              }
+              type="button"
+              onClick={() => setDateScope("day")}
+            >
+              Theo ngày
+            </button>
+            <button
+              className={
+                dateScope === "all"
+                  ? "rounded-lg bg-white px-3 py-1.5 text-blue-600 shadow-sm"
+                  : "rounded-lg px-3 py-1.5 text-gray-600 hover:text-gray-900"
+              }
+              type="button"
+              onClick={() => setDateScope("all")}
+            >
+              Tất cả ({reservations.length})
+            </button>
+          </div>
+
+          {dateScope === "day" && (
+            <label className="relative inline-flex items-center">
+              <Calendar className="pointer-events-none absolute left-3 h-4 w-4 text-gray-400" />
+              <input
+                aria-label="Chọn ngày đặt bàn"
+                className="rounded-xl border border-gray-200 bg-gray-50 py-1.5 pr-3 pl-9 text-xs font-medium text-gray-800 outline-none focus:border-blue-400 focus:bg-white"
+                type="date"
+                value={selectedDate}
+                onChange={(event) => setSelectedDate(event.target.value)}
+              />
+            </label>
+          )}
+        </div>
+      </div>
+
+      {/* Top 4 KPI Statistics Cards */}
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="rounded-2xl border border-violet-100/80 bg-gradient-to-br from-white via-white to-violet-50/80 p-4 shadow-sm">
+          <div className="flex items-start gap-3">
+            <span className="mt-1 h-10 w-1 shrink-0 rounded-full bg-violet-600" />
+            <div className="min-w-0 flex-1">
+              <div className="flex items-center justify-between text-xs font-medium text-gray-500">
+                <span>Tổng đặt bàn</span>
+                <BarChart3 className="h-4 w-4 text-violet-500" />
+              </div>
+              <div className="mt-1 text-2xl font-bold text-gray-900">{counts.all}</div>
+              <p className="mt-0.5 text-xs text-gray-500">
+                {counts.totalGuests} khách · Tỷ lệ đến {counts.arrivedRate}%
+              </p>
+            </div>
+          </div>
+        </div>
+
         <div className="rounded-2xl border border-amber-100/80 bg-gradient-to-br from-white via-white to-amber-50/80 p-4 shadow-sm">
           <div className="flex items-start gap-3">
             <span className="mt-1 h-10 w-1 shrink-0 rounded-full bg-amber-500" />
@@ -259,15 +365,43 @@ export function ReservationsPanel() {
             <span className="mt-1 h-10 w-1 shrink-0 rounded-full bg-emerald-600" />
             <div className="min-w-0 flex-1">
               <div className="flex items-center justify-between text-xs font-medium text-gray-500">
-                <span>Khách đã đến</span>
+                <span>Đã đến / Đã hủy</span>
                 <CheckCircle2 className="h-4 w-4 text-emerald-500" />
               </div>
-              <div className="mt-1 text-2xl font-bold text-gray-900">{counts.arrived}</div>
+              <div className="mt-1 text-2xl font-bold text-gray-900">
+                {counts.arrived}
+                <span className="ml-1.5 text-sm font-semibold text-red-500">/ {counts.cancelled} hủy</span>
+              </div>
               <p className="mt-0.5 text-xs text-gray-500">{counts.arrivedGuests} khách đã nhận bàn</p>
             </div>
           </div>
         </div>
       </div>
+
+      {/* Pre-order Dishes Statistics (when any pre-ordered dishes exist in scope) */}
+      {counts.topPreorderDishes.length > 0 && (
+        <div className="rounded-2xl border border-orange-100 bg-white p-4 shadow-sm">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="text-xs font-bold uppercase tracking-wide text-orange-700">
+              Thống kê món đặt trước ({dateScope === "day" ? selectedDate : "Tất cả"})
+            </div>
+            <div className="text-xs font-semibold text-gray-600">
+              Ước tính giá trị đặt trước: <strong className="text-orange-600">{counts.preorderLabel}</strong>
+            </div>
+          </div>
+          <div className="mt-2.5 flex flex-wrap gap-1.5">
+            {counts.topPreorderDishes.map((dish) => (
+              <span
+                className="inline-flex items-center gap-1 rounded-lg bg-orange-50 px-2.5 py-1 text-xs font-medium text-gray-800 ring-1 ring-orange-200/70"
+                key={dish.name}
+              >
+                <strong className="text-orange-700">{dish.qty}×</strong>
+                <span>{dish.name}</span>
+              </span>
+            ))}
+          </div>
+        </div>
+      )}
 
       {/* Filter & Search Toolbar */}
       <div className="flex flex-col gap-3 rounded-2xl border border-gray-100 bg-white p-3.5 shadow-sm lg:flex-row lg:items-center lg:justify-between">
@@ -277,6 +411,8 @@ export function ReservationsPanel() {
               { id: "all", label: "Tất cả", count: counts.all },
               { id: "pending", label: "Chờ xác nhận", count: counts.pending },
               { id: "confirmed", label: "Đã xác nhận", count: counts.confirmed },
+              { id: "arrived", label: "Đã đến", count: counts.arrived },
+              { id: "cancelled", label: "Đã hủy", count: counts.cancelled },
             ] as const
           ).map((item) => (
             <button
