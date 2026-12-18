@@ -900,8 +900,7 @@ export function KitchenBoard() {
         )}
 
         {/* Completed Statistics by Table */}
-        {(filter === "done_tables" || filter === "open") && (
-          <section className="rounded-2xl border border-gray-100 bg-white p-5 shadow-sm">
+        <section className="rounded-2xl border border-gray-100 bg-white p-5 shadow-sm">
             <div className="flex flex-wrap items-center justify-between gap-3 border-b border-gray-100 pb-3">
               <div>
                 <h2 className="flex items-center gap-2 text-base font-bold text-gray-900">
@@ -1017,7 +1016,6 @@ export function KitchenBoard() {
               <p className="py-8 text-center text-sm text-gray-400">Chưa có bàn nào hoàn tất trong khoảng thời gian này.</p>
             )}
           </section>
-        )}
       </main>
     </div>
   );
