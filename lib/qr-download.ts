@@ -1,3 +1,4 @@
+import { getStoreSettings, THEME_PALETTES } from "@/lib/store-settings";
 import type { Table } from "@/types";
 
 function sanitizeFilePart(value: string) {
@@ -42,27 +43,32 @@ export async function renderTableQrPngBlob(table: Pick<Table, "id" | "tableNumbe
     const ctx = canvas.getContext("2d");
     if (!ctx) throw new Error("Trình duyệt không hỗ trợ xuất ảnh.");
 
+    const store = getStoreSettings();
+    const palette = THEME_PALETTES[store.theme];
+
     // Background
     ctx.fillStyle = "#FFFFFF";
     ctx.fillRect(0, 0, width, height);
 
     // Outer subtle border
-    ctx.strokeStyle = "#F3C22E";
+    ctx.strokeStyle = palette.accentHex;
     ctx.lineWidth = 8;
     ctx.strokeRect(4, 4, width - 8, height - 8);
 
-    // Golden brand header bar
-    ctx.fillStyle = "#F8D54B";
+    // Brand header bar
+    ctx.fillStyle = palette.accentHex;
     ctx.fillRect(8, 8, width - 16, 132);
 
-    ctx.fillStyle = "#8F1914";
+    ctx.fillStyle = palette.previewHex;
     ctx.textAlign = "center";
-    ctx.font = "800 38px -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif";
-    ctx.fillText("HIM LAM RESTAURANTS", width / 2, 72);
+    ctx.font = "800 36px -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif";
+    ctx.fillText(store.name.toUpperCase(), width / 2, store.subtitle ? 72 : 88);
 
-    ctx.fillStyle = "#5A1916";
-    ctx.font = "700 22px -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif";
-    ctx.fillText("ベトナム料理", width / 2, 112);
+    if (store.subtitle) {
+      ctx.fillStyle = "#374151";
+      ctx.font = "700 22px -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif";
+      ctx.fillText(store.subtitle, width / 2, 112);
+    }
 
     // Table number & name
     ctx.fillStyle = "#111827";
@@ -89,13 +95,15 @@ export async function renderTableQrPngBlob(table: Pick<Table, "id" | "tableNumbe
     ctx.drawImage(img, qrX, qrY, qrSize, qrSize);
 
     // Footer instruction
-    ctx.fillStyle = "#9E1B16";
+    ctx.fillStyle = palette.previewHex;
     ctx.font = "700 24px -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif";
     ctx.fillText("Quét mã QR để xem thực đơn & đặt món", width / 2, 822);
 
-    ctx.fillStyle = "#6B7280";
-    ctx.font = "500 19px -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif";
-    ctx.fillText("QRコードをスキャンしてご注文ください", width / 2, 860);
+    if (store.features.bilingualJa) {
+      ctx.fillStyle = "#6B7280";
+      ctx.font = "500 19px -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif";
+      ctx.fillText("QRコードをスキャンしてご注文ください", width / 2, 860);
+    }
 
     const pngBlob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/png"));
     if (!pngBlob) throw new Error("Không thể tạo file ảnh PNG.");

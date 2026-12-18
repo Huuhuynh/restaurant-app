@@ -26,6 +26,7 @@ import { firebaseMessage } from "@/lib/firebase-error";
 import { bySortName, DEFAULT_CURRENCY, formatCurrencyTotals, formatMoney, todayKey } from "@/lib/format";
 import { createReservationCode } from "@/lib/orders";
 import { reservationSchema, type ReservationForm } from "@/lib/schemas";
+import { useStoreSettings } from "@/lib/store-settings";
 import type { Category, Currency, Product, ReservationItem } from "@/types";
 import { inputClass } from "@/components/ui";
 
@@ -48,6 +49,7 @@ interface SubmittedBooking {
 }
 
 export function BookingForm() {
+  const settings = useStoreSettings((state) => state.settings);
   const [categories, setCategories] = useState<Category[]>([]);
   const [products, setProducts] = useState<Product[]>([]);
   const [selectedCat, setSelectedCat] = useState<string>("all");
@@ -219,8 +221,10 @@ export function BookingForm() {
             <span>Trang chủ</span>
           </Link>
           <div className="text-right leading-tight">
-            <div className="text-sm font-bold text-[#8F1914]">Him Lam Restaurants</div>
-            <div className="text-[11px] font-medium text-amber-800/80">Đặt bàn · ご予約</div>
+            <div className="text-sm font-bold text-[#8F1914]">{settings.name}</div>
+            <div className="text-[11px] font-medium text-amber-800/80">
+              {settings.features.bilingualJa ? "Đặt bàn · ご予約" : "Đặt bàn trước"}
+            </div>
           </div>
         </div>
       </header>

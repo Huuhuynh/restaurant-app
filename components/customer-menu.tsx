@@ -46,6 +46,7 @@ import {
 import { orderStatusLabel, roleLabel } from "@/lib/labels";
 import { createOrderCode, deriveOrderStatus, saveOrderState } from "@/lib/orders";
 import { useSession } from "@/lib/session";
+import { THEME_PALETTES, useStoreSettings } from "@/lib/store-settings";
 import type { Category, Currency, Order, OrderItem, Product, Table } from "@/types";
 
 type CartLine = { product: Product; quantity: number; note: string };
@@ -80,6 +81,8 @@ export function CustomerMenu() {
   const token = searchParams.get("t")?.trim() ?? "";
   const preselectedTableId = searchParams.get("tableId")?.trim() ?? "";
   const { profile, ready: sessionReady } = useSession();
+  const settings = useStoreSettings((state) => state.settings);
+  const palette = THEME_PALETTES[settings.theme];
   const isStaff = Boolean(sessionReady && profile && profile.isActive);
 
   const [products, setProducts] = useState<Product[]>([]);
@@ -549,19 +552,19 @@ export function CustomerMenu() {
   return (
     <div className={`min-h-screen bg-[#FDFBF7] text-gray-900 ${canAddToCart ? "pb-28" : "pb-12"}`}>
       {/* Brand Header */}
-      <header className="sticky top-0 z-20 border-b-2 border-[#F8D54B] bg-gradient-to-r from-[#8F1914] via-[#A62019] to-[#7A130F] text-white shadow-md">
+      <header className={`sticky top-0 z-20 border-b-2 bg-gradient-to-r text-white shadow-md ${palette.headerBorder} ${palette.headerGradient}`}>
         <div className="mx-auto flex max-w-4xl items-center justify-between gap-3 px-4 py-2.5">
           <div className="flex min-w-0 items-center gap-2.5">
             <Link
               aria-label="Trang chủ"
-              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#F8D54B] text-[#8F1914] shadow-sm"
+              className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl shadow-sm ${palette.badgeBg} ${palette.badgeText}`}
               href="/"
             >
               <UtensilsCrossed className="h-5 w-5" />
             </Link>
             <div className="min-w-0">
               <h1 className="truncate text-sm font-extrabold tracking-tight text-white sm:text-base">
-                Him Lam Restaurants · ベトナム料理
+                {settings.subtitle ? `${settings.name} · ${settings.subtitle}` : settings.name}
               </h1>
               <p className="mt-0.5 truncate text-xs text-amber-100/90">
                 {canOrder && table ? (

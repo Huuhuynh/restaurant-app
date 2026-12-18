@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import { SessionProvider } from "@/components/session-provider";
+import { StoreSettingsProvider } from "@/components/store-settings-provider";
 import "./globals.css";
 
 const geistSans = Geist({
@@ -25,7 +26,9 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
     >
       <body className="min-h-full flex flex-col" suppressHydrationWarning>
-        <SessionProvider>{children}</SessionProvider>
+        <StoreSettingsProvider>
+          <SessionProvider>{children}</SessionProvider>
+        </StoreSettingsProvider>
       </body>
     </html>
   );

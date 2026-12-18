@@ -49,6 +49,11 @@ service cloud.firestore {
         && get(/databases/$(database)/documents/tables/$(tableId)).data.tableNumber == tableNumber;
     }
 
+    match /settings/{id} {
+      allow read: if true;
+      allow write: if isOwnerOrAdmin();
+    }
+
     match /products/{id} {
       allow read: if true;
       allow write: if isOwnerOrAdmin();

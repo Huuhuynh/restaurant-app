@@ -1,4 +1,5 @@
 import { DEFAULT_CURRENCY, formatCurrencyTotals, formatMoney } from "@/lib/format";
+import { getStoreSettings } from "@/lib/store-settings";
 import type { Currency } from "@/types";
 
 export interface ReceiptLine {
@@ -42,7 +43,8 @@ function formatPrintTime(date = new Date()) {
 }
 
 export function printK80Receipt(data: ReceiptData) {
-  const fallbackCurrency = data.defaultCurrency ?? DEFAULT_CURRENCY;
+  const store = getStoreSettings();
+  const fallbackCurrency = data.defaultCurrency ?? store.defaultCurrency ?? DEFAULT_CURRENCY;
   const primaryCurrency = data.lines[0]?.currency ?? fallbackCurrency;
   const totalQty = data.lines.reduce((sum, line) => sum + line.quantity, 0);
   const rawSubtotal = data.lines.reduce((sum, line) => sum + line.totalPrice, 0);
@@ -241,10 +243,10 @@ export function printK80Receipt(data: ReceiptData) {
 <body>
   <div class="receipt">
     <div class="center">
-      <div class="brand">HIM LAM RESTAURANTS</div>
-      <div class="brand-ja">ベトナム料理</div>
-      <div class="addr">〒532-0026 大阪府大阪市淀川区塚本2丁目28-14</div>
-      <div class="addr">TEL: 070-8947-6868</div>
+      <div class="brand">${escapeHtml(store.name.toUpperCase())}</div>
+      ${store.subtitle ? `<div class="brand-ja">${escapeHtml(store.subtitle)}</div>` : ""}
+      ${store.address ? `<div class="addr">${escapeHtml(store.address)}</div>` : ""}
+      ${store.phone ? `<div class="addr">TEL: ${escapeHtml(store.phone)}</div>` : ""}
     </div>
 
     <div class="divider"></div>
@@ -336,8 +338,8 @@ export function printK80Receipt(data: ReceiptData) {
 
     <div class="divider"></div>
 
-    <div class="center footer">Cảm ơn quý khách & Hẹn gặp lại!</div>
-    <div class="center footer-ja">ご来店ありがとうございました</div>
+    ${store.receiptFooter ? `<div class="center footer">${escapeHtml(store.receiptFooter)}</div>` : ""}
+    ${store.receiptFooterSub ? `<div class="center footer-ja">${escapeHtml(store.receiptFooterSub)}</div>` : ""}
   </div>
 </body>
 </html>`;

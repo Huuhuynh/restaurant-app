@@ -21,6 +21,7 @@ import {
 import { auth, db, firebaseReady } from "@/lib/firebase";
 import { firebaseMessage } from "@/lib/firebase-error";
 import { loginSchema, type LoginForm as LoginFormValues } from "@/lib/schemas";
+import { INDUSTRY_PRESETS, THEME_PALETTES, useStoreSettings } from "@/lib/store-settings";
 
 type LoginRoleChoice = "admin" | "kitchen" | "cashier";
 
@@ -65,6 +66,9 @@ const ROLE_CHOICES: {
 export function LoginForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
+  const settings = useStoreSettings((state) => state.settings);
+  const palette = THEME_PALETTES[settings.theme];
+  const industryLabels = INDUSTRY_PRESETS[settings.industry].labels;
   const initialRole: LoginRoleChoice = searchParams.get("next")?.startsWith("/kitchen") ? "kitchen" : "admin";
   const [selectedRole, setSelectedRole] = useState<LoginRoleChoice>(initialRole);
   const [showPassword, setShowPassword] = useState(false);
@@ -128,20 +132,28 @@ export function LoginForm() {
     }
   });
 
-  const activeChoice = ROLE_CHOICES.find((item) => item.id === selectedRole) ?? ROLE_CHOICES[0];
+  const visibleRoleChoices = ROLE_CHOICES.filter((r) => r.id !== "kitchen" || settings.features.kitchen).map((r) =>
+    r.id === "kitchen" ? { ...r, label: industryLabels.kitchenLabel } : r,
+  );
+  const activeChoice = visibleRoleChoices.find((item) => item.id === selectedRole) ?? visibleRoleChoices[0];
 
   return (
     <div className="flex min-h-screen items-center justify-center bg-gradient-to-br from-[#FDFBF7] via-amber-50 to-orange-100/70 p-4">
       <div className="w-full max-w-lg overflow-hidden rounded-3xl border border-amber-300/70 bg-white shadow-2xl">
         {/* Prominent Brand Header */}
-        <div className="bg-gradient-to-r from-[#F8D54B] via-[#F7CE3E] to-[#F3C22E] px-6 py-6 text-center">
-          <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-[#9E1B16] text-amber-100 shadow-md">
+        <div className={`bg-gradient-to-r px-6 py-6 text-center ${palette.loginHeaderBg}`}>
+          <div
+            className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl text-amber-100 shadow-md"
+            style={{ backgroundColor: palette.previewHex }}
+          >
             <UtensilsCrossed className="h-6 w-6" />
           </div>
-          <h1 className="mt-3 text-2xl font-extrabold tracking-tight text-[#8F1914] sm:text-3xl">
-            Him Lam Restaurants
+          <h1 className={`mt-3 text-2xl font-extrabold tracking-tight sm:text-3xl ${palette.loginTitleText}`}>
+            {settings.name}
           </h1>
-          <p className="mt-0.5 text-sm font-bold tracking-wide text-[#5A1916]">ベトナム料理</p>
+          {settings.subtitle && (
+            <p className="mt-0.5 text-sm font-bold tracking-wide text-gray-700/90">{settings.subtitle}</p>
+          )}
         </div>
 
         <form className="p-6 sm:p-8" onSubmit={onSubmit}>
@@ -161,8 +173,8 @@ export function LoginForm() {
             <span className="mb-2 block text-xs font-semibold uppercase tracking-wider text-gray-500">
               Vai trò làm việc
             </span>
-            <div className="grid grid-cols-3 gap-2.5">
-              {ROLE_CHOICES.map((role) => {
+            <div className={`grid gap-2.5 ${visibleRoleChoices.length === 2 ? "grid-cols-2" : "grid-cols-3"}`}>
+              {visibleRoleChoices.map((role) => {
                 const Icon = role.icon;
                 const active = selectedRole === role.id;
                 return (
@@ -252,7 +264,7 @@ export function LoginForm() {
           )}
 
           <button
-            className="mt-6 w-full rounded-2xl bg-gradient-to-r from-[#9E1B16] to-red-700 py-3.5 text-sm font-bold text-white shadow-md transition hover:from-[#861612] hover:to-red-800 disabled:opacity-60"
+            className={`mt-6 w-full rounded-2xl bg-gradient-to-r py-3.5 text-sm font-bold text-white shadow-md transition disabled:opacity-60 ${palette.primaryBtn}`}
             disabled={isSubmitting || !firebaseReady}
             type="submit"
           >

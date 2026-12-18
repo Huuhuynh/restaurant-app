@@ -6,6 +6,7 @@ import { signOut } from "firebase/auth";
 import { ChefHat, Home, LogOut, ShieldCheck, UtensilsCrossed, Wallet } from "lucide-react";
 import { auth } from "@/lib/firebase";
 import { useSession } from "@/lib/session";
+import { INDUSTRY_PRESETS, THEME_PALETTES, useStoreSettings } from "@/lib/store-settings";
 
 export function StaffHeader({
   title,
@@ -19,6 +20,9 @@ export function StaffHeader({
   const router = useRouter();
   const pathname = usePathname();
   const profile = useSession((state) => state.profile);
+  const settings = useStoreSettings((state) => state.settings);
+  const palette = THEME_PALETTES[settings.theme];
+  const industryLabels = INDUSTRY_PRESETS[settings.industry].labels;
   const dark = tone === "dark";
 
   const linkClass = (active: boolean) => {
@@ -28,8 +32,8 @@ export function StaffHeader({
         : "inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-sm font-medium text-gray-200 transition hover:bg-white/10 hover:text-white";
     }
     return active
-      ? "inline-flex items-center gap-1.5 rounded-xl bg-[#F8D54B] px-3 py-1.5 text-sm font-bold text-[#7A130F] shadow-sm"
-      : "inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-sm font-medium text-amber-50/90 transition hover:bg-white/15 hover:text-white";
+      ? `inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-sm font-bold shadow-sm ${palette.badgeBg} ${palette.badgeText}`
+      : "inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-sm font-medium text-white/90 transition hover:bg-white/15 hover:text-white";
   };
 
   return (
@@ -37,7 +41,7 @@ export function StaffHeader({
       className={
         dark
           ? "sticky top-0 z-20 border-b-2 border-amber-400/70 bg-gradient-to-r from-gray-950 via-slate-900 to-gray-950 px-4 py-3 text-white shadow-lg"
-          : "sticky top-0 z-20 border-b-2 border-[#F8D54B] bg-gradient-to-r from-[#8F1914] via-[#A62019] to-[#7A130F] px-4 py-3 text-white shadow-md"
+          : `sticky top-0 z-20 border-b-2 bg-gradient-to-r px-4 py-3 text-white shadow-md ${palette.headerBorder} ${palette.headerGradient}`
       }
     >
       <div className="mx-auto flex max-w-6xl items-center justify-between gap-3">
@@ -46,7 +50,7 @@ export function StaffHeader({
             className={
               dark
                 ? "flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-amber-400 text-gray-950 shadow-sm"
-                : "flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#F8D54B] text-[#8F1914] shadow-sm"
+                : `flex h-9 w-9 shrink-0 items-center justify-center rounded-xl shadow-sm ${palette.badgeBg} ${palette.badgeText}`
             }
           >
             <UtensilsCrossed className="h-5 w-5" />
@@ -86,10 +90,10 @@ export function StaffHeader({
               <span>{profile.role === "cashier" ? "Thu ngân" : "Admin"}</span>
             </Link>
           )}
-          {profile && profile.role !== "cashier" && (
+          {profile && profile.role !== "cashier" && settings.features.kitchen && (
             <Link className={linkClass(pathname.startsWith("/kitchen"))} href="/kitchen">
               <ChefHat className="h-4 w-4" />
-              <span>Bếp</span>
+              <span>{industryLabels.kitchenLabel}</span>
             </Link>
           )}
           <button

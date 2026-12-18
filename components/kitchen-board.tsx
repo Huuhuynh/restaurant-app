@@ -31,6 +31,7 @@ import {
 } from "@/lib/kitchen-alert";
 import { advanceLabel, orderStatusLabel } from "@/lib/labels";
 import { advanceOrder, deriveOrderStatus, saveOrderState } from "@/lib/orders";
+import { formatStoreTitle, INDUSTRY_PRESETS, useStoreSettings } from "@/lib/store-settings";
 import type { Order, OrderItem, Product, Table } from "@/types";
 
 type KitchenFilter = "open" | "pending" | "accepted" | "done_tables";
@@ -75,6 +76,8 @@ function writeStoredBool(key: string, value: boolean) {
 }
 
 export function KitchenBoard() {
+  const settings = useStoreSettings((state) => state.settings);
+  const kitchenLabel = INDUSTRY_PRESETS[settings.industry].labels.kitchenLabel;
   const [orders, setOrders] = useState<Order[]>([]);
   const [products, setProducts] = useState<Product[]>([]);
   const [tables, setTables] = useState<Table[]>([]);
@@ -428,8 +431,8 @@ export function KitchenBoard() {
   return (
     <div className="min-h-screen bg-gray-50 text-gray-900">
       <StaffHeader
-        subtitle={`Bếp · ${counts.open} đơn đang xử lý · ${completedStats.orderCount} đơn đã xong (${completedStats.tableCount} bàn)`}
-        title="Him Lam Restaurants - ベトナム料理"
+        subtitle={`${kitchenLabel} · ${counts.open} đơn đang xử lý · ${completedStats.orderCount} đơn đã xong (${completedStats.tableCount} bàn)`}
+        title={formatStoreTitle(settings)}
         tone="light"
       />
 

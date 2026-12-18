@@ -23,10 +23,14 @@ import {
 import { auth, db, firebaseReady } from "@/lib/firebase";
 import { bySortName, formatMoney } from "@/lib/format";
 import { useSession } from "@/lib/session";
+import { formatStoreTitle, INDUSTRY_PRESETS, THEME_PALETTES, useStoreSettings } from "@/lib/store-settings";
 import type { Product } from "@/types";
 
 export default function Home() {
   const { profile, ready } = useSession();
+  const settings = useStoreSettings((state) => state.settings);
+  const palette = THEME_PALETTES[settings.theme];
+  const industryLabels = INDUSTRY_PRESETS[settings.industry].labels;
   const [products, setProducts] = useState<Product[]>([]);
 
   useEffect(() => {
@@ -59,25 +63,28 @@ export default function Home() {
       <header className="sticky top-0 z-20 border-b border-amber-900/10 bg-[#FDFBF7]/90 backdrop-blur">
         <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-3.5">
           <Link className="flex items-center gap-2.5" href="/">
-            <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-orange-600 to-amber-500 text-white shadow-sm">
+            <span
+              className="flex h-9 w-9 items-center justify-center rounded-xl text-white shadow-sm"
+              style={{ backgroundColor: palette.previewHex }}
+            >
               <UtensilsCrossed className="h-5 w-5" />
             </span>
             <div className="leading-tight">
-              <div className="text-sm font-bold text-gray-900 sm:text-base">Him Lam Restaurants</div>
-              <div className="text-[11px] font-medium text-amber-800/80">ベトナム料理</div>
+              <div className="text-sm font-bold text-gray-900 sm:text-base">{settings.name}</div>
+              {settings.subtitle && <div className="text-[11px] font-medium text-amber-800/80">{settings.subtitle}</div>}
             </div>
           </Link>
 
           <div className="flex items-center gap-1.5 text-sm">
             {ready && profile ? (
               <>
-                {profile.role !== "cashier" && (
+                {profile.role !== "cashier" && settings.features.kitchen && (
                   <Link
                     className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-700 transition hover:bg-emerald-100 sm:text-sm"
                     href="/kitchen"
                   >
                     <ChefHat className="h-4 w-4" />
-                    <span>Bếp</span>
+                    <span>{industryLabels.kitchenLabel}</span>
                   </Link>
                 )}
                 {profile.role !== "kitchen" && (
@@ -100,7 +107,7 @@ export default function Home() {
               </>
             ) : (
               <Link
-                className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-[#9E1B16] to-red-700 px-3.5 py-1.5 text-xs font-semibold text-white shadow-sm transition hover:from-[#861612] hover:to-red-800 sm:text-sm"
+                className={`inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r px-3.5 py-1.5 text-xs font-semibold text-white shadow-sm transition sm:text-sm ${palette.primaryBtn}`}
                 href="/login"
               >
                 <LogIn className="h-4 w-4" />
@@ -114,67 +121,93 @@ export default function Home() {
       <main className="mx-auto max-w-6xl space-y-12 px-4 py-8 sm:py-12">
         {/* Hero Section with Official Restaurant Banner */}
         <section className="overflow-hidden rounded-3xl border border-amber-300/80 bg-white shadow-xl">
-          <div className="overflow-hidden bg-[#F8D54B]">
-            <Image
-              alt="Him Lam Restaurants - ベトナム料理"
-              className="block w-full -translate-y-[3%] scale-[1.01] object-cover"
-              height={298}
-              priority
-              src="/himlam-banner.png"
-              width={2400}
-            />
-          </div>
+          {settings.bannerUrl ? (
+            <div className="overflow-hidden" style={{ backgroundColor: palette.accentHex }}>
+              {settings.bannerUrl.startsWith("/") ? (
+                <Image
+                  alt={formatStoreTitle(settings)}
+                  className="block w-full -translate-y-[3%] scale-[1.01] object-cover"
+                  height={298}
+                  priority
+                  src={settings.bannerUrl}
+                  width={2400}
+                />
+              ) : (
+                // External custom banner URL from store settings
+                // eslint-disable-next-line @next/next/no-img-element
+                <img
+                  alt={formatStoreTitle(settings)}
+                  className="block max-h-64 w-full object-cover"
+                  referrerPolicy="no-referrer"
+                  src={settings.bannerUrl}
+                />
+              )}
+            </div>
+          ) : (
+            <div className={`bg-gradient-to-r px-6 py-8 text-white sm:px-10 ${palette.headerGradient}`}>
+              <div className="text-2xl font-extrabold tracking-tight sm:text-3xl">{settings.name}</div>
+              {settings.subtitle && <div className="mt-1 text-sm font-medium opacity-90">{settings.subtitle}</div>}
+            </div>
+          )}
 
           <div className="bg-gradient-to-br from-[#FFFDF5] via-white to-amber-50/80 px-6 py-7 sm:px-10 sm:py-9">
             <div className="flex flex-col justify-between gap-6 lg:flex-row lg:items-center">
               <div className="max-w-2xl">
-                <h1 className="text-2xl font-extrabold tracking-tight text-[#8F1914] sm:text-3xl">
-                  Him Lam Restaurants · ベトナム料理
+                <h1 className={`text-2xl font-extrabold tracking-tight sm:text-3xl ${palette.headingText}`}>
+                  {settings.subtitle ? `${settings.name} · ${settings.subtitle}` : settings.name}
                 </h1>
-                <p className="mt-2 text-sm leading-relaxed text-gray-600 sm:text-base">
-                  Hương vị truyền thống Việt Nam được chế biến tươi ngon mỗi ngày. Quét mã QR tại bàn hoặc xem thực đơn trực tuyến để gọi món nhanh chóng.
-                </p>
+                {settings.tagline && (
+                  <p className="mt-2 text-sm leading-relaxed text-gray-600 sm:text-base">{settings.tagline}</p>
+                )}
 
                 <div className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-2 text-xs text-gray-600 sm:text-sm">
-                  <a
-                    className="inline-flex items-center gap-1.5 font-medium text-gray-700 transition hover:text-[#8F1914]"
-                    href="tel:07089476868"
-                  >
-                    <Phone className="h-4 w-4 text-[#9E1B16]" />
-                    070-8947-6868
-                  </a>
-                  <span className="inline-flex items-center gap-1.5">
-                    <MapPin className="h-4 w-4 shrink-0 text-[#9E1B16]" />
-                    〒532-0026 大阪府大阪市淀川区塚本2丁目28-14
-                  </span>
-                  <a
-                    className="inline-flex items-center gap-1.5 font-medium text-blue-600 transition hover:underline"
-                    href="https://www.facebook.com/profile.php?id=61578926090707"
-                    rel="noreferrer"
-                    target="_blank"
-                  >
-                    <MessageCircle className="h-4 w-4" />
-                    Fanpage Facebook
-                  </a>
+                  {settings.phone && (
+                    <a
+                      className="inline-flex items-center gap-1.5 font-medium text-gray-700 transition hover:underline"
+                      href={`tel:${settings.phone.replace(/[^\d+]/g, "")}`}
+                    >
+                      <Phone className="h-4 w-4" style={{ color: palette.previewHex }} />
+                      {settings.phone}
+                    </a>
+                  )}
+                  {settings.address && (
+                    <span className="inline-flex items-center gap-1.5">
+                      <MapPin className="h-4 w-4 shrink-0" style={{ color: palette.previewHex }} />
+                      {settings.address}
+                    </span>
+                  )}
+                  {settings.facebookUrl && (
+                    <a
+                      className="inline-flex items-center gap-1.5 font-medium text-blue-600 transition hover:underline"
+                      href={settings.facebookUrl}
+                      rel="noreferrer"
+                      target="_blank"
+                    >
+                      <MessageCircle className="h-4 w-4" />
+                      Fanpage Facebook
+                    </a>
+                  )}
                 </div>
               </div>
 
               <div className="flex shrink-0 flex-wrap items-center gap-3">
                 <Link
-                  className="inline-flex items-center gap-2 rounded-2xl bg-gradient-to-r from-[#9E1B16] to-red-700 px-5 py-3.5 text-sm font-bold text-white shadow-lg transition hover:from-[#861612] hover:to-red-800 sm:text-base"
+                  className={`inline-flex items-center gap-2 rounded-2xl bg-gradient-to-r px-5 py-3.5 text-sm font-bold text-white shadow-lg transition sm:text-base ${palette.primaryBtn}`}
                   href="/customer"
                 >
                   <UtensilsCrossed className="h-5 w-5" />
-                  <span>Xem thực đơn</span>
+                  <span>{industryLabels.menuCta}</span>
                   <ArrowRight className="h-4 w-4" />
                 </Link>
-                <Link
-                  className="inline-flex items-center gap-2 rounded-2xl border border-amber-300 bg-[#F8D54B] px-5 py-3.5 text-sm font-bold text-[#7A1410] shadow-md transition hover:bg-[#f2ca34] sm:text-base"
-                  href="/booking"
-                >
-                  <CalendarClock className="h-5 w-5" />
-                  <span>Đặt bàn trước</span>
-                </Link>
+                {settings.features.reservations && (
+                  <Link
+                    className={`inline-flex items-center gap-2 rounded-2xl border border-amber-300 px-5 py-3.5 text-sm font-bold shadow-md transition hover:opacity-90 sm:text-base ${palette.badgeBg} ${palette.badgeText}`}
+                    href="/booking"
+                  >
+                    <CalendarClock className="h-5 w-5" />
+                    <span>Đặt bàn trước</span>
+                  </Link>
+                )}
               </div>
             </div>
 
@@ -261,9 +294,9 @@ export default function Home() {
       {/* Footer */}
       <footer className="mt-10 border-t border-amber-900/10 py-6 text-center text-xs text-gray-500">
         <div className="mx-auto flex max-w-6xl flex-col items-center justify-between gap-2 px-4 sm:flex-row">
-          <span>© Him Lam Restaurants - ベトナム料理</span>
+          <span>© {formatStoreTitle(settings)}</span>
           {!profile && (
-            <Link className="font-medium text-gray-500 underline-offset-2 hover:text-[#9E1B16] hover:underline" href="/login">
+            <Link className="font-medium text-gray-500 underline-offset-2 hover:underline" href="/login">
               Đăng nhập
             </Link>
           )}
