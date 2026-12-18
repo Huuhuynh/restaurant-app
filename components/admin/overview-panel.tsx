@@ -88,21 +88,48 @@ export function OverviewPanel() {
 
   const orderRevenue = useMemo(() => {
     return (order: Order) => {
-      if (order.items.length === 0) {
-        return {
-          total: Number.isFinite(order.totalAmount) ? order.totalAmount : 0,
-          entries: [{ amount: order.totalAmount, currency: order.currency ?? defaultCurrency }],
-        };
-      }
-      const entries = order.items
-        .filter((item) => item.status !== "cancelled")
-        .map((item) => ({
-          amount: Number.isFinite(item.totalPrice) ? item.totalPrice : item.unitPrice * item.quantity,
-          currency: productCurrencyMap.get(item.productId) ?? item.currency ?? order.currency ?? defaultCurrency,
-        }));
+      const activeItems = order.items.filter((item) => item.status !== "cancelled");
+      const currency: Currency =
+        (activeItems[0]
+          ? productCurrencyMap.get(activeItems[0].productId) ?? activeItems[0].currency
+          : undefined) ??
+        order.currency ??
+        defaultCurrency;
+
+      const gross =
+        activeItems.length > 0
+          ? activeItems.reduce(
+              (sum, item) => sum + (Number.isFinite(item.totalPrice) ? item.totalPrice : item.unitPrice * item.quantity),
+              0,
+            )
+          : Number.isFinite(order.subtotal)
+            ? order.subtotal
+            : Number.isFinite(order.totalAmount)
+              ? order.totalAmount
+              : 0;
+
+      const discount = Math.max(0, order.discount ?? Math.max(0, (order.subtotal ?? gross) - order.totalAmount));
+      const net =
+        order.paymentStatus === "paid" && typeof order.paidAmount === "number" && Number.isFinite(order.paidAmount)
+          ? Math.max(0, order.paidAmount)
+          : Math.max(0, gross - discount);
+
+      const cancelledGross = order.items
+        .filter((item) => item.status === "cancelled")
+        .reduce(
+          (sum, item) => sum + (Number.isFinite(item.totalPrice) ? item.totalPrice : item.unitPrice * item.quantity),
+          0,
+        );
+
       return {
-        total: entries.reduce((sum, entry) => sum + entry.amount, 0),
-        entries,
+        currency,
+        gross,
+        discount,
+        net,
+        cancelledGross,
+        netEntries: [{ amount: net, currency }],
+        discountEntries: discount > 0 ? [{ amount: discount, currency }] : [],
+        cancelledEntries: cancelledGross > 0 ? [{ amount: cancelledGross, currency }] : [],
       };
     };
   }, [defaultCurrency, productCurrencyMap]);
@@ -111,23 +138,26 @@ export function OverviewPanel() {
     const todayOrders = orders.filter((order) => timestampKey(order.createdAt ?? order.updatedAt) === refTodayKey);
     const yesterdayOrders = orders.filter((order) => timestampKey(order.createdAt ?? order.updatedAt) === refYesterdayKey);
 
-    const todayValid = todayOrders.filter((order) => order.status !== "cancelled");
+    const todayPaid = todayOrders.filter((order) => order.status !== "cancelled" && order.paymentStatus === "paid");
     const todayCancelled = todayOrders.filter((order) => order.status === "cancelled");
-    const yesterdayValid = yesterdayOrders.filter((order) => order.status !== "cancelled");
+    const yesterdayPaid = yesterdayOrders.filter(
+      (order) => order.status !== "cancelled" && order.paymentStatus === "paid",
+    );
 
-    const todayEntries = todayValid.flatMap((order) => orderRevenue(order).entries);
-    const todayAmount = todayValid.reduce((sum, order) => sum + orderRevenue(order).total, 0);
-    const yesterdayAmount = yesterdayValid.reduce((sum, order) => sum + orderRevenue(order).total, 0);
+    const todayEntries = todayPaid.flatMap((order) => orderRevenue(order).netEntries);
+    const todayDiscountEntries = todayPaid.flatMap((order) => orderRevenue(order).discountEntries);
+    const todayAmount = todayPaid.reduce((sum, order) => sum + orderRevenue(order).net, 0);
+    const yesterdayAmount = yesterdayPaid.reduce((sum, order) => sum + orderRevenue(order).net, 0);
 
-    const cancelledEntries = todayCancelled.flatMap((order) => orderRevenue(order).entries);
+    const cancelledEntries = todayOrders.flatMap((order) => orderRevenue(order).cancelledEntries);
 
     const revenueGrowth = calcGrowth(todayAmount, yesterdayAmount);
-    const orderGrowth = calcGrowth(todayValid.length, yesterdayValid.length);
-    const avgOrder = todayValid.length > 0 ? todayAmount / todayValid.length : 0;
+    const orderGrowth = calcGrowth(todayPaid.length, yesterdayPaid.length);
+    const avgOrder = todayPaid.length > 0 ? todayAmount / todayPaid.length : 0;
 
     const activeTables = tables.filter((table) => table.isActive);
     const openOrders = orders.filter((order) => order.status !== "cancelled" && order.paymentStatus !== "paid");
-    const openEntries = openOrders.flatMap((order) => orderRevenue(order).entries);
+    const openEntries = openOrders.flatMap((order) => orderRevenue(order).netEntries);
 
     const occupiedCount = activeTables.filter(
       (table) =>
@@ -138,25 +168,28 @@ export function OverviewPanel() {
     const occupancyRate = activeTables.length > 0 ? Math.round((occupiedCount / activeTables.length) * 100) : 0;
 
     const avgItemsPerOrder =
-      todayValid.length > 0
+      todayPaid.length > 0
         ? Math.max(
             1,
             Math.round(
-              todayValid.reduce(
+              todayPaid.reduce(
                 (sum, order) =>
                   sum + order.items.filter((item) => item.status !== "cancelled").reduce((s, item) => s + item.quantity, 0),
                 0,
-              ) / todayValid.length,
+              ) / todayPaid.length,
             ),
           )
         : 0;
 
     return {
       todayRevenueLabel: formatCurrencyTotals(todayEntries, defaultCurrency),
+      todayDiscountLabel:
+        todayDiscountEntries.length > 0 ? formatCurrencyTotals(todayDiscountEntries, defaultCurrency) : formatMoney(0, defaultCurrency),
       revenueGrowth,
       cancelledCount: todayCancelled.length,
-      cancelledLabel: cancelledEntries.length > 0 ? formatCurrencyTotals(cancelledEntries, defaultCurrency) : "0",
-      todayOrderCount: todayValid.length,
+      cancelledLabel:
+        cancelledEntries.length > 0 ? formatCurrencyTotals(cancelledEntries, defaultCurrency) : formatMoney(0, defaultCurrency),
+      todayOrderCount: todayPaid.length,
       orderGrowth,
       avgOrderLabel: formatMoney(avgOrder, defaultCurrency),
       avgItemsPerOrder,
@@ -170,7 +203,7 @@ export function OverviewPanel() {
 
   const revenueChart = useMemo(() => {
     const filtered = orders.filter((order) => {
-      if (order.status === "cancelled") return false;
+      if (order.status === "cancelled" || order.paymentStatus !== "paid") return false;
       const d = orderDate(order);
       if (!d) return revenuePeriod === "all";
       const key = todayKey(d);
@@ -186,7 +219,7 @@ export function OverviewPanel() {
       return true;
     });
 
-    const entries = filtered.flatMap((order) => orderRevenue(order).entries);
+    const entries = filtered.flatMap((order) => orderRevenue(order).netEntries);
     const totalLabel = formatCurrencyTotals(entries, defaultCurrency);
 
     const byHour = revenuePeriod === "today" || revenuePeriod === "yesterday";
@@ -195,7 +228,7 @@ export function OverviewPanel() {
     for (const order of filtered) {
       const d = orderDate(order);
       if (!d) continue;
-      const amount = orderRevenue(order).total;
+      const amount = orderRevenue(order).net;
       if (byHour) {
         const hour = d.getHours();
         const label = `${String(hour).padStart(2, "0")}:00`;
@@ -345,7 +378,7 @@ export function OverviewPanel() {
           <div className="mt-4 space-y-2 border-t border-blue-100/60 pt-3 text-sm">
             <div className="flex items-center justify-between text-gray-600">
               <span>Giảm giá hóa đơn</span>
-              <span className="font-semibold text-gray-900">0</span>
+              <span className="font-semibold text-gray-900">{kpis.todayDiscountLabel}</span>
             </div>
             <div className="flex items-center justify-between text-gray-600">
               <span>Trả hàng / Hủy ({kpis.cancelledCount})</span>

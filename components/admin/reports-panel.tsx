@@ -106,18 +106,21 @@ export function ReportsPanel() {
       if (isPaid) paidOrderCount += 1;
       else unpaidOrderCount += 1;
 
-      const targetEntries = isPaid ? paidEntries : unpaidEntries;
-      const currentOrderEntries: { amount: number; currency?: Currency }[] = [];
+      const activeItems = order.items.filter((item) => item.status !== "cancelled");
+      const orderCurrency: Currency =
+        (activeItems[0]
+          ? productCurrencyMap.get(activeItems[0].productId) ?? activeItems[0].currency
+          : undefined) ??
+        order.currency ??
+        defaultCurrency;
 
-      if (order.items.length > 0) {
-        for (const item of order.items) {
-          if (item.status === "cancelled") continue;
+      let orderGross = 0;
+      if (activeItems.length > 0) {
+        for (const item of activeItems) {
           const currency: Currency =
             productCurrencyMap.get(item.productId) ?? item.currency ?? order.currency ?? defaultCurrency;
           const lineAmount = Number.isFinite(item.totalPrice) ? item.totalPrice : item.unitPrice * item.quantity;
-          targetEntries.push({ amount: lineAmount, currency });
-          currentOrderEntries.push({ amount: lineAmount, currency });
-          totalAmountRaw += lineAmount;
+          orderGross += lineAmount;
 
           const dishKey = `${item.productId}::${currency}`;
           const nameJa = item.productNameJa ?? productNameJaMap.get(item.productId);
@@ -128,11 +131,22 @@ export function ReportsPanel() {
           dishes.set(dishKey, current);
         }
       } else {
-        const currency = order.currency ?? defaultCurrency;
-        targetEntries.push({ amount: order.totalAmount, currency });
-        currentOrderEntries.push({ amount: order.totalAmount, currency });
-        totalAmountRaw += Number.isFinite(order.totalAmount) ? order.totalAmount : 0;
+        orderGross = Number.isFinite(order.subtotal)
+          ? order.subtotal
+          : Number.isFinite(order.totalAmount)
+            ? order.totalAmount
+            : 0;
       }
+
+      const discount = Math.max(0, order.discount ?? Math.max(0, (order.subtotal ?? orderGross) - order.totalAmount));
+      const netAmount =
+        isPaid && typeof order.paidAmount === "number" && Number.isFinite(order.paidAmount)
+          ? Math.max(0, order.paidAmount)
+          : Math.max(0, orderGross - discount);
+
+      const targetEntries = isPaid ? paidEntries : unpaidEntries;
+      targetEntries.push({ amount: netAmount, currency: orderCurrency });
+      totalAmountRaw += netAmount;
 
       orderSummaries.push({
         id: order.id,
@@ -140,7 +154,7 @@ export function ReportsPanel() {
         tableNumber: order.tableNumber,
         status: order.status,
         paymentStatus: order.paymentStatus,
-        totalLabel: formatCurrencyTotals(currentOrderEntries, defaultCurrency),
+        totalLabel: formatMoney(netAmount, orderCurrency),
       });
     }
 
