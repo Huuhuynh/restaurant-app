@@ -271,14 +271,7 @@ export function KitchenBoard() {
     return map;
   }, [products]);
 
-  const refDayKey = useMemo(() => {
-    const localToday = todayKey();
-    if (orders.some((order) => timestampKey(order.createdAt ?? order.updatedAt) === localToday)) return localToday;
-    const latest = [...orders].sort(
-      (a, b) => createdSeconds(b.createdAt ?? b.updatedAt) - createdSeconds(a.createdAt ?? a.updatedAt),
-    )[0];
-    return latest ? timestampKey(latest.createdAt ?? latest.updatedAt) : localToday;
-  }, [orders]);
+  const [refDayKey] = useState(() => todayKey());
 
   const openOrders = useMemo(
     () =>
